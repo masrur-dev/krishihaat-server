@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import config from "./config";
 import router from "./routes";
 
 const app = express();
@@ -7,7 +8,7 @@ const app = express();
 // Middlewares
 app.use(
   cors({
-    origin: "http://localhost:3000",
+    origin: config.clientUrl,
     credentials: true,
   })
 );
