@@ -1,11 +1,14 @@
 import express from "express";
 import cors from "cors";
+import { toNodeHandler } from "better-auth/node";
+
 import config from "./config";
+import { auth } from "./config/auth";
 import router from "./routes";
 
 const app = express();
 
-// Middlewares
+// CORS middleware
 app.use(
   cors({
     origin: config.clientUrl,
@@ -13,6 +16,10 @@ app.use(
   })
 );
 
+// Authentication routes
+app.all("/api/auth/*splat", toNodeHandler(auth));
+
+// Body parsers
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
