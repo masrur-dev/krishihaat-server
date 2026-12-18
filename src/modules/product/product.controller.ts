@@ -3,6 +3,7 @@ import { isValidObjectId } from "mongoose";
 
 import type { IProduct } from "./product.interface";
 import { Product } from "./product.model";
+import { Order } from "../order/order.model";
 import {
   createProductSchema,
   productListQuerySchema,
@@ -90,9 +91,18 @@ export const listProducts = async (
     limit,
   } = parsed.data;
   const filter: Record<string, unknown> = {};
+  const andConditions: Record<string, unknown>[] = [];
 
-  if (available !== "all") {
-    filter.isAvailable = available === "true";
+  if (available === "true") {
+    filter.isAvailable = true;
+    filter.quantityAvailable = { $gt: 0 };
+  } else if (available === "false") {
+    andConditions.push({
+      $or: [
+        { isAvailable: false },
+        { quantityAvailable: { $lte: 0 } },
+      ],
+    });
   }
 
   if (district) filter.district = district;
@@ -100,7 +110,13 @@ export const listProducts = async (
 
   if (search) {
     const regex = new RegExp(escapeRegExp(search), "i");
-    filter.$or = [{ name: regex }, { description: regex }];
+    andConditions.push({
+      $or: [{ name: regex }, { description: regex }],
+    });
+  }
+
+  if (andConditions.length > 0) {
+    filter.$and = andConditions;
   }
 
   const [products, total] = await Promise.all([
@@ -343,6 +359,19 @@ export const deleteProduct = async (
       success: false,
       message:
         "You can only manage your own products",
+    });
+    return;
+  }
+
+  const hasOrders = await Order.exists({
+    product: product._id,
+  });
+
+  if (hasOrders) {
+    res.status(409).json({
+      success: false,
+      message:
+        "Cannot delete a product with existing orders; mark it unavailable instead",
     });
     return;
   }
