@@ -40,6 +40,8 @@ const baseUrl = `http://localhost:${port}`;
 process.env.PORT = String(port);
 process.env.BETTER_AUTH_URL = baseUrl;
 process.env.CLIENT_URL = "http://localhost:3000";
+process.env.GOOGLE_CLIENT_ID = "test-google-client-id";
+process.env.GOOGLE_CLIENT_SECRET = "test-google-client-secret";
 
 const { default: app } = await import("../src/app");
 const { default: connectDB } = await import("../src/config/db");
@@ -298,6 +300,48 @@ async function main(): Promise<void> {
     );
     pass("operator registration cannot self-verify");
 
+    const persistedBuyer = await User.findOne({
+      email: buyerEmail,
+    }).lean();
+    const persistedOperator = await User.findOne({
+      email: operatorEmail,
+    }).lean();
+
+    assert.ok(persistedBuyer);
+    assert.equal(persistedBuyer.name, "Phase Two Test User");
+    assert.equal(persistedBuyer.role, "user");
+    assert.equal(persistedBuyer.phone, "01712345678");
+    assert.equal(persistedBuyer.district, "Dhaka");
+    assert.equal(persistedBuyer.isVerified, false);
+
+    assert.ok(persistedOperator);
+    assert.equal(persistedOperator.role, "operator");
+    assert.equal(
+      persistedOperator.farmName,
+      "Phase Two Test Farm"
+    );
+    assert.equal(persistedOperator.isVerified, false);
+    pass("registered accounts persist with expected MongoDB fields");
+
+    const requestedRoleOnly = await register({
+      name: "Requested Role Attempt",
+      email: `phase2.test.requested.${suffix}@example.com`,
+      password: PASSWORD,
+      phone: "01712345678",
+      district: "Dhaka",
+      role: "user",
+      requestedRole: "operator",
+      farmName: "Spoofed Farm",
+    });
+
+    assert.equal(requestedRoleOnly.status, 200);
+    assert.equal(
+      (requestedRoleOnly.body.user as Record<string, unknown>)
+        .role,
+      "user"
+    );
+    pass("requestedRole field alone cannot create operator");
+
     const weakPassword = await register(
       createUserPayload(
         `phase2.test.weak.${suffix}@example.com`,
@@ -337,6 +381,94 @@ async function main(): Promise<void> {
 
     assert.equal(missingFarm.status, 400);
     pass("operator registration requires farm name");
+
+    const whitespaceFarm = await register(
+      createUserPayload(
+        `phase2.test.farmspace.${suffix}@example.com`,
+        { role: "operator", farmName: "   " }
+      )
+    );
+
+    assert.equal(whitespaceFarm.status, 400);
+    pass("operator registration rejects blank farm name");
+
+    const longFarm = await register(
+      createUserPayload(
+        `phase2.test.farmlong.${suffix}@example.com`,
+        { role: "operator", farmName: "a".repeat(151) }
+      )
+    );
+
+    assert.equal(longFarm.status, 400);
+    pass("operator registration rejects overly long farm name");
+
+    const shortName = await register(
+      createUserPayload(
+        `phase2.test.name.${suffix}@example.com`,
+        { name: "A" }
+      )
+    );
+
+    assert.equal(shortName.status, 400);
+    pass("registration rejects too-short name");
+
+    const longName = await register(
+      createUserPayload(
+        `phase2.test.namelong.${suffix}@example.com`,
+        { name: "a".repeat(101) }
+      )
+    );
+
+    assert.equal(longName.status, 400);
+    pass("registration rejects overly long name");
+
+    const invalidEmail = await register(
+      createUserPayload(
+        "not-an-email",
+        {}
+      )
+    );
+
+    assert.equal(invalidEmail.status, 400);
+    pass("registration rejects invalid email format");
+
+    const missingLowercase = await register(
+      createUserPayload(
+        `phase2.test.lower.${suffix}@example.com`,
+        { password: "PASSWORD1" }
+      )
+    );
+
+    assert.equal(missingLowercase.status, 400);
+    pass("registration rejects password without lowercase letter");
+
+    const longPassword = await register(
+      createUserPayload(
+        `phase2.test.longpw.${suffix}@example.com`,
+        { password: `Password1${"a".repeat(121)}` }
+      )
+    );
+
+    assert.equal(longPassword.status, 400);
+    pass("registration rejects overly long password");
+
+    const boundPhone = await register(
+      createUserPayload(
+        `phase2.test.phonebound.${suffix}@example.com`,
+        { phone: "01212345678" }
+      )
+    );
+
+    assert.equal(boundPhone.status, 400);
+    pass("registration rejects invalid phone prefix");
+
+    const missingRequired = await register({
+      email: `phase2.test.missing.${suffix}@example.com`,
+      password: PASSWORD,
+    });
+
+    assert.equal(missingRequired.status, 400);
+    pass("registration rejects missing required fields");
 
     const duplicate = await register(
       createUserPayload(buyerEmail)
@@ -380,6 +512,20 @@ async function main(): Promise<void> {
     assert.equal(invalidLogin.status, 401);
     pass("login rejects incorrect password");
 
+    const unknownEmailLogin = await request(
+      "/api/auth/sign-in/email",
+      {
+        method: "POST",
+        body: {
+          email: `phase2.test.unknown.${suffix}@example.com`,
+          password: PASSWORD,
+        },
+      }
+    );
+
+    assert.equal(unknownEmailLogin.status, 401);
+    pass("login rejects unknown email");
+
     const buyerLogin = await login(buyerEmail);
 
     assert.equal(buyerLogin.status, 200);
@@ -401,7 +547,72 @@ async function main(): Promise<void> {
     const buyerToken = await getToken(buyerLogin.cookie);
 
     assert.equal(buyerToken.split(".").length, 3);
-    pass("authenticated session can obtain a JWT");
+
+    const tokenPayload = JSON.parse(
+      Buffer.from(
+        buyerToken.split(".")[1],
+        "base64url"
+      ).toString("utf8")
+    ) as Record<string, unknown>;
+
+    assert.equal(tokenPayload.sub, buyerUser.id);
+    assert.equal(tokenPayload.role, "user");
+    assert.equal(tokenPayload.email, buyerEmail);
+    assert.equal(tokenPayload.iss, baseUrl);
+    assert.equal(tokenPayload.aud, clientOrigin);
+    assert.equal(typeof tokenPayload.exp, "number");
+    assert.equal(typeof tokenPayload.iat, "number");
+    assert.ok(
+      (tokenPayload.exp as number) >
+        (tokenPayload.iat as number)
+    );
+    pass("authenticated session receives a valid JWT payload");
+
+    const socialSignIn = await request(
+      "/api/auth/sign-in/social",
+      {
+        method: "POST",
+        body: {
+          provider: "google",
+          callbackURL: `${clientOrigin}/dashboard`,
+        },
+      }
+    );
+
+    assert.equal(socialSignIn.status, 200);
+    assert.equal(typeof socialSignIn.body.url, "string");
+
+    const googleAuthorizationUrl = new URL(
+      socialSignIn.body.url as string
+    );
+
+    assert.equal(
+      googleAuthorizationUrl.hostname,
+      "accounts.google.com"
+    );
+    assert.equal(
+      googleAuthorizationUrl.searchParams.get("client_id"),
+      "test-google-client-id"
+    );
+    assert.equal(
+      googleAuthorizationUrl.searchParams.get("redirect_uri"),
+      `${baseUrl}/api/auth/callback/google`
+    );
+    assert.equal(
+      googleAuthorizationUrl.searchParams.get("response_type"),
+      "code"
+    );
+    assert.match(
+      googleAuthorizationUrl.searchParams.get("scope") ?? "",
+      /email/
+    );
+    assert.match(
+      googleAuthorizationUrl.searchParams.get("scope") ?? "",
+      /profile/
+    );
+    pass(
+      "Google OAuth builds the authorization URL with configured redirect URI"
+    );
 
     const buyerMe = await request("/api/users/me", {
       token: buyerToken,
@@ -540,6 +751,456 @@ async function main(): Promise<void> {
         403
       );
       pass("admin JWT is restricted to admin routes");
+
+      const buyerId = String(buyerUser.id);
+      const operatorId = String(operatorUser.id);
+
+      const buyerRoleInjection = await request(
+        "/api/users/me",
+        {
+          method: "PATCH",
+          token: buyerToken,
+          body: { role: "admin", isVerified: true },
+        }
+      );
+
+      assert.equal(buyerRoleInjection.status, 400);
+
+      const operatorRoleInjection = await request(
+        "/api/users/me",
+        {
+          method: "PATCH",
+          token: operatorToken,
+          body: { role: "admin", isVerified: true },
+        }
+      );
+
+      assert.equal(operatorRoleInjection.status, 400);
+
+      const buyerAfterInjection = await User.findById(
+        buyerId
+      ).lean();
+      const operatorAfterInjection = await User.findById(
+        operatorId
+      ).lean();
+
+      assert.equal(buyerAfterInjection?.role, "user");
+      assert.equal(buyerAfterInjection?.isVerified, false);
+      assert.equal(operatorAfterInjection?.role, "operator");
+      assert.equal(operatorAfterInjection?.isVerified, false);
+      pass(
+        "profile updates reject role and verification injection"
+      );
+
+      assert.equal(
+        (await request("/api/users")).status,
+        401
+      );
+      assert.equal(
+        (
+          await request("/api/users", {
+            token: buyerToken,
+          })
+        ).status,
+        403
+      );
+      assert.equal(
+        (
+          await request("/api/users", {
+            token: operatorToken,
+          })
+        ).status,
+        403
+      );
+      assert.equal(
+        (
+          await request(
+            `/api/users/${operatorId}/verify`,
+            {
+              method: "PATCH",
+              body: { isVerified: true },
+            }
+          )
+        ).status,
+        401
+      );
+      assert.equal(
+        (
+          await request(
+            `/api/users/${operatorId}/verify`,
+            {
+              method: "PATCH",
+              token: buyerToken,
+              body: { isVerified: true },
+            }
+          )
+        ).status,
+        403
+      );
+      assert.equal(
+        (
+          await request(
+            `/api/users/${operatorId}/verify`,
+            {
+              method: "PATCH",
+              token: operatorToken,
+              body: { isVerified: true },
+            }
+          )
+        ).status,
+        403
+      );
+
+      const operatorStillUnverified = await User.findById(
+        operatorId
+      ).lean();
+
+      assert.equal(
+        operatorStillUnverified?.isVerified,
+        false
+      );
+      pass(
+        "admin user management endpoints require admin role"
+      );
+
+      const operatorProfileUpdate = await request(
+        "/api/users/me",
+        {
+          method: "PATCH",
+          token: operatorToken,
+          body: {
+            name: "Updated Farm Operator",
+            phone: "01812345678",
+            district: "Chattogram",
+            address: "Farm Road 12",
+            farmName: "Updated Test Farm",
+          },
+        }
+      );
+      const updatedOperator = operatorProfileUpdate.body
+        .data as Record<string, unknown>;
+
+      assert.equal(operatorProfileUpdate.status, 200);
+      assert.equal(updatedOperator.name, "Updated Farm Operator");
+      assert.equal(updatedOperator.role, "operator");
+      assert.equal(updatedOperator.phone, "01812345678");
+      assert.equal(updatedOperator.district, "Chattogram");
+      assert.equal(updatedOperator.address, "Farm Road 12");
+      assert.equal(updatedOperator.farmName, "Updated Test Farm");
+      assert.equal(updatedOperator.isVerified, false);
+      assert.equal("password" in updatedOperator, false);
+
+      const persistedUpdatedOperator = await User.findById(
+        operatorId
+      ).lean();
+
+      assert.equal(
+        persistedUpdatedOperator?.farmName,
+        "Updated Test Farm"
+      );
+      assert.equal(
+        persistedUpdatedOperator?.district,
+        "Chattogram"
+      );
+      pass("operator can update own profile fields");
+
+      const buyerProfileUpdate = await request(
+        "/api/users/me",
+        {
+          method: "PATCH",
+          token: buyerToken,
+          body: {
+            name: "Updated Test Buyer",
+            phone: "01912345678",
+            district: "Khulna",
+            address: "Buyer Street 4",
+          },
+        }
+      );
+      const updatedBuyer = buyerProfileUpdate.body
+        .data as Record<string, unknown>;
+
+      assert.equal(buyerProfileUpdate.status, 200);
+      assert.equal(updatedBuyer.name, "Updated Test Buyer");
+      assert.equal(updatedBuyer.role, "user");
+      assert.equal(updatedBuyer.isVerified, false);
+      assert.equal(
+        (await User.findById(buyerId).lean())?.address,
+        "Buyer Street 4"
+      );
+      pass(
+        "buyer profile update cannot alter role or verification"
+      );
+
+      const emptyProfileUpdate = await request(
+        "/api/users/me",
+        {
+          method: "PATCH",
+          token: operatorToken,
+          body: {},
+        }
+      );
+
+      assert.equal(emptyProfileUpdate.status, 400);
+
+      const blankFarmUpdate = await request(
+        "/api/users/me",
+        {
+          method: "PATCH",
+          token: operatorToken,
+          body: { farmName: "   " },
+        }
+      );
+
+      assert.equal(blankFarmUpdate.status, 400);
+
+      const invalidProfileDistrict = await request(
+        "/api/users/me",
+        {
+          method: "PATCH",
+          token: operatorToken,
+          body: { district: "Atlantis" },
+        }
+      );
+
+      assert.equal(invalidProfileDistrict.status, 400);
+      pass("profile update validates required operator fields");
+
+      const listUnverified = await request(
+        `/api/users?role=operator&verified=false&search=${encodeURIComponent("Updated Test Farm")}&limit=5`,
+        { token: adminToken }
+      );
+      const listUnverifiedData = listUnverified.body.data as {
+        users: Record<string, unknown>[];
+        pagination: Record<string, number>;
+      };
+
+      assert.equal(listUnverified.status, 200);
+      assert.ok(
+        listUnverifiedData.users.some(
+          (user) => user.id === operatorId
+        )
+      );
+
+      const listedOperator = listUnverifiedData.users.find(
+        (user) => user.id === operatorId
+      );
+
+      assert.equal(listedOperator?.role, "operator");
+      assert.equal(
+        listedOperator?.farmName,
+        "Updated Test Farm"
+      );
+      assert.equal(listedOperator?.isVerified, false);
+      assert.equal("password" in (listedOperator ?? {}), false);
+      assert.equal(listUnverifiedData.pagination.page, 1);
+      assert.equal(listUnverifiedData.pagination.limit, 5);
+      assert.ok(listUnverifiedData.pagination.total >= 1);
+      assert.ok(listUnverifiedData.pagination.totalPages >= 1);
+
+      const listFilteredOut = await request(
+        `/api/users?role=user&search=${encodeURIComponent(operatorEmail)}`,
+        { token: adminToken }
+      );
+      const listFilteredOutData = listFilteredOut.body
+        .data as { users: Record<string, unknown>[] };
+
+      assert.equal(listFilteredOut.status, 200);
+      assert.equal(
+        listFilteredOutData.users.some(
+          (user) => user.id === operatorId
+        ),
+        false
+      );
+
+      assert.equal(
+        (
+          await request("/api/users?role=superadmin", {
+            token: adminToken,
+          })
+        ).status,
+        400
+      );
+      assert.equal(
+        (
+          await request("/api/users?limit=100", {
+            token: adminToken,
+          })
+        ).status,
+        400
+      );
+      pass(
+        "admin can list and filter users without sensitive fields"
+      );
+
+      const verifyOperator = await request(
+        `/api/users/${operatorId}/verify`,
+        {
+          method: "PATCH",
+          token: adminToken,
+          body: { isVerified: true },
+        }
+      );
+      const verifiedOperatorData = verifyOperator.body
+        .data as Record<string, unknown>;
+
+      assert.equal(verifyOperator.status, 200);
+      assert.equal(verifiedOperatorData.role, "operator");
+      assert.equal(verifiedOperatorData.isVerified, true);
+      assert.equal(
+        (await User.findById(operatorId).lean())?.isVerified,
+        true
+      );
+      pass("admin can verify an operator");
+
+      const listVerifiedOperator = await request(
+        `/api/users?role=operator&verified=true&search=${encodeURIComponent(operatorEmail)}`,
+        { token: adminToken }
+      );
+      const listVerifiedOperatorData = listVerifiedOperator.body
+        .data as { users: Record<string, unknown>[] };
+
+      assert.equal(listVerifiedOperator.status, 200);
+      assert.ok(
+        listVerifiedOperatorData.users.some(
+          (user) => user.id === operatorId
+        )
+      );
+
+      const listVerifiedOut = await request(
+        `/api/users?role=operator&verified=false&search=${encodeURIComponent(operatorEmail)}`,
+        { token: adminToken }
+      );
+      const listVerifiedOutData = listVerifiedOut.body.data as {
+        users: Record<string, unknown>[];
+      };
+
+      assert.equal(
+        listVerifiedOutData.users.some(
+          (user) => user.id === operatorId
+        ),
+        false
+      );
+      pass(
+        "verified filter reflects operator verification status"
+      );
+
+      const operatorProfileAfterVerify = await request(
+        "/api/users/me",
+        {
+          method: "PATCH",
+          token: operatorToken,
+          body: { address: "Updated Farm Road 12" },
+        }
+      );
+      const operatorAfterVerifyData =
+        operatorProfileAfterVerify.body.data as Record<
+          string,
+          unknown
+        >;
+
+      assert.equal(operatorProfileAfterVerify.status, 200);
+      assert.equal(operatorAfterVerifyData.role, "operator");
+      assert.equal(operatorAfterVerifyData.isVerified, true);
+
+      const verifiedOperatorLogin = await login(
+        operatorEmail
+      );
+      const verifiedOperatorToken = await getToken(
+        verifiedOperatorLogin.cookie
+      );
+      const verifiedOperatorPayload = JSON.parse(
+        Buffer.from(
+          verifiedOperatorToken.split(".")[1],
+          "base64url"
+        ).toString("utf8")
+      ) as Record<string, unknown>;
+
+      assert.equal(
+        verifiedOperatorPayload.role,
+        "operator"
+      );
+      assert.equal(
+        verifiedOperatorPayload.isVerified,
+        true
+      );
+      pass(
+        "verification persists through profile updates and JWT claims"
+      );
+
+      const invalidVerifyBody = await request(
+        `/api/users/${operatorId}/verify`,
+        {
+          method: "PATCH",
+          token: adminToken,
+          body: { isVerified: "yes" },
+        }
+      );
+
+      assert.equal(invalidVerifyBody.status, 400);
+
+      const verifyNonOperator = await request(
+        `/api/users/${buyerId}/verify`,
+        {
+          method: "PATCH",
+          token: adminToken,
+          body: { isVerified: true },
+        }
+      );
+
+      assert.equal(verifyNonOperator.status, 400);
+      assert.equal(
+        (await User.findById(buyerId).lean())?.isVerified,
+        false
+      );
+
+      const verifyInvalidId = await request(
+        "/api/users/not-an-object-id/verify",
+        {
+          method: "PATCH",
+          token: adminToken,
+          body: { isVerified: true },
+        }
+      );
+
+      assert.equal(verifyInvalidId.status, 400);
+
+      const verifyMissingUser = await request(
+        "/api/users/507f1f77bcf86cd799439011/verify",
+        {
+          method: "PATCH",
+          token: adminToken,
+          body: { isVerified: true },
+        }
+      );
+
+      assert.equal(verifyMissingUser.status, 404);
+      pass(
+        "verification rejects invalid payloads and non-operator targets"
+      );
+
+      const revokeVerification = await request(
+        `/api/users/${operatorId}/verify`,
+        {
+          method: "PATCH",
+          token: adminToken,
+          body: { isVerified: false },
+        }
+      );
+
+      assert.equal(revokeVerification.status, 200);
+      assert.equal(
+        (
+          revokeVerification.body
+            .data as Record<string, unknown>
+        ).isVerified,
+        false
+      );
+      assert.equal(
+        (await User.findById(operatorId).lean())?.isVerified,
+        false
+      );
+      pass("admin can revoke operator verification");
     } finally {
       await User.updateOne(
         { _id: adminRecord._id },
