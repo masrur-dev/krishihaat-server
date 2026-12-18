@@ -12,7 +12,8 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - Buyer/operator/admin dashboard endpoints with JWT role checks.
 - Harvest/product marketplace APIs: operator inventory CRUD, public catalog filters and product details.
 - Pre-order and order APIs: atomic stock reservation, buyer history, operator order management and admin oversight.
-- Automated authentication, profile, operator verification, product and order integration test suites.
+- Automated authentication, profile, operator verification, product, order and security integration test suites.
+- Security headers, 1 MB body limits, auth endpoint rate limiting and production environment validation.
 
 ## Getting Started
 
@@ -38,9 +39,13 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
    ```env
    GOOGLE_CLIENT_ID=
    GOOGLE_CLIENT_SECRET=
+   AUTH_RATE_LIMIT_MAX=30
+   AUTH_RATE_LIMIT_WINDOW_MS=900000
    ```
 
    Add `${BETTER_AUTH_URL}/api/auth/callback/google` as an authorized redirect URI in Google Cloud Console.
+
+   `AUTH_RATE_LIMIT_MAX` and `AUTH_RATE_LIMIT_WINDOW_MS` configure the in-memory sign-in/sign-up rate limit (default 30 requests per 15 minutes per IP and route).
 
 4. Start the development server:
 
@@ -54,9 +59,10 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `npm run build` - build with `tsup`.
 - `npm run start` - start the production build.
 - `npm run typecheck` - run TypeScript typecheck.
-- `npm test` - run the authentication, product and order integration tests.
+- `npm test` - run the authentication, product, order and security integration tests.
 - `npm run test:products` - run the product marketplace tests.
 - `npm run test:orders` - run the pre-order and order lifecycle tests.
+- `npm run test:security` - run security header and auth rate limit tests.
 - `npm run test:users` - run the legacy user verification script.
 
 ## API Overview
@@ -82,5 +88,28 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `GET /api/dashboard/buyer` - buyer-only route (`user` role).
 - `GET /api/dashboard/operator` - operator-only route (`operator` role).
 - `GET /api/dashboard/admin` - admin-only route (`admin` role).
+
+## Security Notes
+
+- Responses include `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy`; HSTS is enabled when `NODE_ENV=production`, and `X-Powered-By` is disabled.
+- `/api/auth/sign-in/*` and `/api/auth/sign-up/*` are rate limited with `429` and `Retry-After`. The limiter is in-memory per server process; use an upstream proxy/WAF limiter when running multiple instances.
+- JSON and URL-encoded request bodies are limited to `1mb`.
+- Production requires `CLIENT_URL`; `BETTER_AUTH_URL` and `CLIENT_URL` must be valid HTTP(S) URLs. Unexpected errors return generic 500 responses without stack traces.
+
+## Production Deployment
+
+1. Provide production environment variables: `NODE_ENV=production`, `PORT`, `CLIENT_URL`, `MONGODB_URI`, `BETTER_AUTH_SECRET` (32+ characters), and `BETTER_AUTH_URL` using your public HTTPS API origin.
+2. Install, typecheck, test and build:
+
+   ```bash
+   npm ci
+   npm run typecheck
+   npm test
+   npm run build
+   ```
+
+3. Start with `npm run start` and route traffic through an HTTPS reverse proxy. Use `GET /api/health` for health checks.
+4. Ensure the frontend origin exactly matches `CLIENT_URL`. For cross-site production cookies, either proxy `/api/auth` through the frontend domain or use HTTPS cookies with an appropriate `SameSite=None; Secure` strategy.
+5. Restrict MongoDB Atlas network access and use a dedicated database user; never commit `.env` files or secrets.
 
 See `AGENTS.md` for architecture and security rules and the workspace `DEVELOPMENT_PLAN.md` for the roadmap.
