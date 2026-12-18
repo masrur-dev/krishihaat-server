@@ -8,9 +8,14 @@ import {
   errorHandler,
   notFoundHandler,
 } from "./middlewares/error-handler";
+import { createRateLimiter } from "./middlewares/rate-limit";
+import { securityHeaders } from "./middlewares/security";
 import router from "./routes";
 
 const app = express();
+
+app.disable("x-powered-by");
+app.use(securityHeaders);
 
 // CORS middleware
 app.use(
@@ -20,12 +25,21 @@ app.use(
   })
 );
 
+// Rate limit sensitive authentication endpoints
+const authRateLimiter = createRateLimiter({
+  windowMs: config.authRateLimitWindowMs,
+  max: config.authRateLimitMax,
+});
+
+app.use("/api/auth/sign-in", authRateLimiter);
+app.use("/api/auth/sign-up", authRateLimiter);
+
 // Authentication routes
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
 // Body parsers
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
 // Application routes
 app.use("/api", router);

@@ -1,11 +1,45 @@
 import "dotenv/config";
 
+function parsePositiveInteger(
+  name: string,
+  fallback: number
+): number {
+  const rawValue = process.env[name]?.trim();
+
+  if (!rawValue) {
+    return fallback;
+  }
+
+  const value = Number(rawValue);
+
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`Invalid ${name} configuration`);
+  }
+
+  return value;
+}
+
+function assertHttpUrl(name: string, value: string): void {
+  try {
+    const parsed = new URL(value);
+
+    if (
+      parsed.protocol !== "http:" &&
+      parsed.protocol !== "https:"
+    ) {
+      throw new Error("Unsupported protocol");
+    }
+  } catch {
+    throw new Error(`Invalid ${name} configuration`);
+  }
+}
+
+const nodeEnv = process.env.NODE_ENV ?? "development";
 const port = Number(process.env.PORT ?? 5000);
 const mongodbUri = process.env.MONGODB_URI;
 const betterAuthSecret = process.env.BETTER_AUTH_SECRET;
-const betterAuthUrl = process.env.BETTER_AUTH_URL;
-const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
-const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+const betterAuthUrl = process.env.BETTER_AUTH_URL?.trim();
+const clientUrlEnv = process.env.CLIENT_URL?.trim();
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("Invalid PORT configuration");
@@ -23,14 +57,33 @@ if (!betterAuthUrl) {
   throw new Error("BETTER_AUTH_URL is required");
 }
 
-const clientUrl = process.env.CLIENT_URL ?? "http://localhost:3000";
+assertHttpUrl("BETTER_AUTH_URL", betterAuthUrl);
+
+if (nodeEnv === "production" && !clientUrlEnv) {
+  throw new Error("CLIENT_URL is required in production");
+}
+
+const clientUrl = clientUrlEnv ?? "http://localhost:3000";
+
+assertHttpUrl("CLIENT_URL", clientUrl);
+
+const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+const authRateLimitMax = parsePositiveInteger(
+  "AUTH_RATE_LIMIT_MAX",
+  30
+);
+const authRateLimitWindowMs = parsePositiveInteger(
+  "AUTH_RATE_LIMIT_WINDOW_MS",
+  15 * 60 * 1000
+);
 
 const googleAuthEnabled = Boolean(
   googleClientId && googleClientSecret
 );
 
 const config = {
-  nodeEnv: process.env.NODE_ENV ?? "development",
+  nodeEnv,
   port,
   clientUrl,
   mongodbUri,
@@ -41,6 +94,8 @@ const config = {
   googleClientId,
   googleClientSecret,
   googleAuthEnabled,
+  authRateLimitMax,
+  authRateLimitWindowMs,
 };
 
 export default config;
