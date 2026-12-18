@@ -1,0 +1,59 @@
+# KrishiHaat Backend Guide
+
+## Stack
+
+- Express.js 5, TypeScript, MongoDB Atlas, Mongoose and Better Auth.
+- Zod validation for registration.
+- Better Auth JWT plugin (EdDSA/JWKS) for API authentication.
+- `jose` for server-side JWT verification.
+
+## Commands
+
+- `npm run dev` - start the API with `tsx watch`.
+- `npm run typecheck` - run TypeScript typecheck.
+- `npm run build` - build with `tsup`.
+- `npm test` - run the authentication and registration security test suite.
+- `npm run test:users` - run the legacy user verification script.
+
+Run typecheck, tests and build after backend changes. Never claim a test passed
+without executing it.
+
+## Environment
+
+- Copy `.env.example` to `.env` when setting up the project.
+- Required variables: `PORT`, `CLIENT_URL`, `MONGODB_URI`, `BETTER_AUTH_SECRET` (minimum 32 characters), `BETTER_AUTH_URL`.
+- Optional Google OAuth variables: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Google OAuth is enabled only when both are set.
+- Google OAuth authorized redirect URI: `${BETTER_AUTH_URL}/api/auth/callback/google`.
+- Never commit `.env` or expose credentials/tokens in logs or responses.
+
+## Architecture
+
+- `src/config` centralizes validated environment configuration, database connection and Better Auth setup.
+- `src/modules/user` contains the user model, interface, validation and Better Auth registration hooks.
+- `src/modules/auth` contains JWT authentication and role authorization middleware.
+- `src/modules/dashboard` contains protected role-based dashboard endpoints.
+- `src/middlewares` contains JSON 404 and error handlers.
+- `src/routes` mounts `/api/health`, `/api/users` and `/api/dashboard`.
+- Better Auth routes are mounted at `/api/auth/*`.
+
+## Authentication And Authorization
+
+- Better Auth email/password and Google OAuth create users through `/api/auth/*`.
+- Registration hooks validate sign-up input and strip privileged fields.
+- Public registration can only create `user` (buyer) or unverified `operator` accounts.
+- `role` and `isVerified` are never accepted from public request bodies as trusted input.
+- JWT tokens are issued at `/api/auth/token` from an authenticated session and verified via JWKS at `/api/auth/jwks`.
+- Protected endpoints require `Authorization: Bearer <token>`.
+- Role checks: `user` -> `/api/dashboard/buyer`, `operator` -> `/api/dashboard/operator`, `admin` -> `/api/dashboard/admin`.
+- Admin accounts must be provisioned operationally, never through public registration.
+
+## Testing Notes
+
+- `npm test` starts the API on an available local port against the configured MongoDB database.
+- Tests create uniquely named `phase2.test.*@example.com` records and do not delete database records; cleanup must respect the project rule against deleting existing records.
+- Tests cover buyer/operator registration, validation failures, duplicate emails, privilege escalation prevention, login, sessions, JWT issuance, invalid tokens, role restrictions, logout and admin authorization.
+
+## Git
+
+- Use conventional commit messages and do not push without approval.
+- Do not commit secrets, `node_modules`, `dist` or logs.
