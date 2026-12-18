@@ -11,7 +11,8 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - Protected profile management, admin user listing and admin operator verification endpoints.
 - Buyer/operator/admin dashboard endpoints with JWT role checks.
 - Harvest/product marketplace APIs: operator inventory CRUD, public catalog filters and product details.
-- Automated authentication, profile, operator verification and product integration test suites.
+- Pre-order and order APIs: atomic stock reservation, buyer history, operator order management and admin oversight.
+- Automated authentication, profile, operator verification, product and order integration test suites.
 
 ## Getting Started
 
@@ -53,8 +54,9 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `npm run build` - build with `tsup`.
 - `npm run start` - start the production build.
 - `npm run typecheck` - run TypeScript typecheck.
-- `npm test` - run the authentication and product integration tests.
+- `npm test` - run the authentication, product and order integration tests.
 - `npm run test:products` - run the product marketplace tests.
+- `npm run test:orders` - run the pre-order and order lifecycle tests.
 - `npm run test:users` - run the legacy user verification script.
 
 ## API Overview
@@ -71,6 +73,12 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `POST /api/products` - operator-only product publishing.
 - `PATCH /api/products/:id` - operator-only inventory update (owner only).
 - `DELETE /api/products/:id` - operator-only product deletion (owner only).
+- `POST /api/orders` - buyer-only pre-order creation with stock reservation and price snapshot.
+- `GET /api/orders/my` - buyer-only own order history.
+- `GET /api/orders/incoming` - operator-only incoming orders.
+- `GET /api/orders` - admin-only order oversight with `status`, `search`, `page` and `limit`.
+- `GET /api/orders/:id` - buyer, assigned operator or admin order details.
+- `PATCH /api/orders/:id/status` - role-restricted order status transition.
 - `GET /api/dashboard/buyer` - buyer-only route (`user` role).
 - `GET /api/dashboard/operator` - operator-only route (`operator` role).
 - `GET /api/dashboard/admin` - admin-only route (`admin` role).

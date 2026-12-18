@@ -12,8 +12,9 @@
 - `npm run dev` - start the API with `tsx watch`.
 - `npm run typecheck` - run TypeScript typecheck.
 - `npm run build` - build with `tsup`.
-- `npm test` - run the authentication and product integration test suites.
+- `npm test` - run the authentication, product and order integration test suites.
 - `npm run test:products` - run the product marketplace integration suite.
+- `npm run test:orders` - run the pre-order and order lifecycle integration suite.
 - `npm run test:users` - run the legacy user verification script.
 
 Run typecheck, tests and build after backend changes. Never claim a test passed
@@ -33,9 +34,10 @@ without executing it.
 - `src/modules/user` contains the user model, interface, validation, Better Auth registration hooks, profile update, admin listing and operator verification controllers.
 - `src/modules/auth` contains JWT authentication and role authorization middleware.
 - `src/modules/product` contains the harvest/product model, validation, CRUD and catalog controllers.
+- `src/modules/order` contains the pre-order model, validation, stock reservation, status transitions and oversight controllers.
 - `src/modules/dashboard` contains protected role-based dashboard endpoints.
 - `src/middlewares` contains JSON 404 and error handlers.
-- `src/routes` mounts `/api/health`, `/api/users`, `/api/products` and `/api/dashboard`.
+- `src/routes` mounts `/api/health`, `/api/users`, `/api/products`, `/api/orders` and `/api/dashboard`.
 - Better Auth routes are mounted at `/api/auth/*`.
 
 ## Authentication And Authorization
@@ -52,12 +54,16 @@ without executing it.
 - Admin accounts must be provisioned operationally, never through public registration.
 - Product catalog reads (`GET /api/products`, `GET /api/products/:id`) are public. `GET /api/products/mine`, create, update and delete require an operator JWT and ownership is enforced for mutations.
 - Products use validated external http(s) image URLs (maximum 5); no file upload service is configured.
+- Orders snapshot `unitPrice` at creation and use cash on delivery. Creating an order atomically checks `isAvailable` and `quantityAvailable >= quantity` and reserves stock; cancellation restores stock exactly once.
+- Status flow: `pending -> confirmed -> delivered`, with cancellation allowed from `pending` (buyer owner, assigned operator or admin) and from `confirmed` (admin only). Terminal statuses cannot change.
+- Buyers can only create and list their own orders; operators can only manage orders assigned to them; admins can list/filter all orders and cancel pending/confirmed orders.
+- Products with existing orders cannot be deleted; operators should mark them unavailable instead.
 
 ## Testing Notes
 
 - `npm test` starts the API on an available local port against the configured MongoDB database.
 - Tests create uniquely named `phase2.test.*@example.com` records and do not delete database records; cleanup must respect the project rule against deleting existing records.
-- Tests cover buyer/operator registration, validation failures, duplicate emails, privilege escalation prevention, login, sessions, JWT issuance and claims, Google OAuth authorization URL wiring, invalid tokens, role restrictions, profile updates, admin user listing/filtering, operator verification/revocation, logout and admin authorization (43 tests), plus product CRUD, validation, catalog filters and ownership security (12 tests).
+- Tests cover buyer/operator registration, validation failures, duplicate emails, privilege escalation prevention, login, sessions, JWT issuance and claims, Google OAuth authorization URL wiring, invalid tokens, role restrictions, profile updates, admin user listing/filtering, operator verification/revocation, logout and admin authorization (43 tests), plus product CRUD, validation, catalog filters and ownership security (12 tests), plus order creation, atomic stock reservation, concurrent overselling prevention, ownership access, status transitions, cancellation restores and admin oversight (13 tests).
 
 ## Git
 
