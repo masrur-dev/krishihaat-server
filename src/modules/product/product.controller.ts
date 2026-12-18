@@ -1,0 +1,356 @@
+import type { Request, Response } from "express";
+import { isValidObjectId } from "mongoose";
+
+import type { IProduct } from "./product.interface";
+import { Product } from "./product.model";
+import {
+  createProductSchema,
+  productListQuerySchema,
+  updateProductSchema,
+} from "./product.validation";
+
+interface PopulatedOperator {
+  _id: { toString(): string };
+  name?: string;
+  farmName?: string | null;
+  district?: string | null;
+}
+
+interface ProductSource extends Omit<IProduct, "operator"> {
+  _id: { toString(): string };
+  operator: PopulatedOperator | null;
+}
+
+const OPERATOR_FIELDS = "name farmName district role";
+
+function toPublicProduct(product: ProductSource) {
+  const operator = product.operator;
+
+  return {
+    id: product._id.toString(),
+    name: product.name,
+    category: product.category,
+    description: product.description,
+    pricePerUnit: product.pricePerUnit,
+    unit: product.unit,
+    quantityAvailable: product.quantityAvailable,
+    district: product.district,
+    harvestDate: product.harvestDate ?? null,
+    images: product.images ?? [],
+    isAvailable: product.isAvailable,
+    operator: operator
+      ? {
+          id: operator._id.toString(),
+          name: operator.name ?? "",
+          farmName: operator.farmName ?? null,
+          district: operator.district ?? null,
+        }
+      : null,
+    createdAt: product.createdAt,
+    updatedAt: product.updatedAt,
+  };
+}
+
+function validationMessage(
+  issues: Array<{ message: string }>
+): string {
+  return issues[0]?.message ?? "Invalid request data";
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+async function findPublicProduct(id: string) {
+  return Product.findById(id)
+    .populate("operator", OPERATOR_FIELDS)
+    .lean();
+}
+
+export const listProducts = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const parsed = productListQuerySchema.safeParse(req.query);
+
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: validationMessage(parsed.error.issues),
+    });
+    return;
+  }
+
+  const {
+    district,
+    category,
+    available,
+    search,
+    page,
+    limit,
+  } = parsed.data;
+  const filter: Record<string, unknown> = {};
+
+  if (available !== "all") {
+    filter.isAvailable = available === "true";
+  }
+
+  if (district) filter.district = district;
+  if (category) filter.category = category;
+
+  if (search) {
+    const regex = new RegExp(escapeRegExp(search), "i");
+    filter.$or = [{ name: regex }, { description: regex }];
+  }
+
+  const [products, total] = await Promise.all([
+    Product.find(filter)
+      .populate("operator", OPERATOR_FIELDS)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    Product.countDocuments(filter),
+  ]);
+
+  res.status(200).json({
+    success: true,
+    data: {
+      products: products.map((product) =>
+        toPublicProduct(product as unknown as ProductSource)
+      ),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    },
+  });
+};
+
+export const listMyProducts = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const products = await Product.find({
+    operator: req.user?.id,
+  })
+    .populate("operator", OPERATOR_FIELDS)
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .lean();
+
+  res.status(200).json({
+    success: true,
+    data: {
+      products: products.map((product) =>
+        toPublicProduct(product as unknown as ProductSource)
+      ),
+    },
+  });
+};
+
+export const getProductById = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const productId = String(req.params.id ?? "");
+
+  if (!isValidObjectId(productId)) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid product id",
+    });
+    return;
+  }
+
+  const product = await findPublicProduct(productId);
+
+  if (!product) {
+    res.status(404).json({
+      success: false,
+      message: "Product not found",
+    });
+    return;
+  }
+
+  res.status(200).json({
+    success: true,
+    data: toPublicProduct(
+      product as unknown as ProductSource
+    ),
+  });
+};
+
+export const createProduct = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const parsed = createProductSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: validationMessage(parsed.error.issues),
+    });
+    return;
+  }
+
+  if (!req.user) {
+    res.status(401).json({
+      success: false,
+      message: "Authentication is required",
+    });
+    return;
+  }
+
+  const created = await Product.create({
+    ...parsed.data,
+    description: parsed.data.description ?? "",
+    images: parsed.data.images ?? [],
+    isAvailable: parsed.data.isAvailable ?? true,
+    operator: req.user.id,
+  });
+
+  const product = await findPublicProduct(
+    created._id.toString()
+  );
+
+  res.status(201).json({
+    success: true,
+    message: "Product created successfully",
+    data: toPublicProduct(
+      product as unknown as ProductSource
+    ),
+  });
+};
+
+export const updateProduct = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const parsed = updateProductSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: validationMessage(parsed.error.issues),
+    });
+    return;
+  }
+
+  const updates = parsed.data;
+
+  if (Object.keys(updates).length === 0) {
+    res.status(400).json({
+      success: false,
+      message: "At least one product field is required",
+    });
+    return;
+  }
+
+  const productId = String(req.params.id ?? "");
+
+  if (!isValidObjectId(productId)) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid product id",
+    });
+    return;
+  }
+
+  const product = await Product.findById(productId);
+
+  if (!product) {
+    res.status(404).json({
+      success: false,
+      message: "Product not found",
+    });
+    return;
+  }
+
+  if (product.operator.toString() !== req.user?.id) {
+    res.status(403).json({
+      success: false,
+      message:
+        "You can only manage your own products",
+    });
+    return;
+  }
+
+  if (updates.name !== undefined)
+    product.name = updates.name;
+  if (updates.category !== undefined)
+    product.category = updates.category;
+  if (updates.description !== undefined)
+    product.description = updates.description;
+  if (updates.pricePerUnit !== undefined)
+    product.pricePerUnit = updates.pricePerUnit;
+  if (updates.unit !== undefined)
+    product.unit = updates.unit;
+  if (updates.quantityAvailable !== undefined)
+    product.quantityAvailable =
+      updates.quantityAvailable;
+  if (updates.district !== undefined)
+    product.district = updates.district;
+  if (updates.harvestDate !== undefined)
+    product.harvestDate = updates.harvestDate;
+  if (updates.images !== undefined)
+    product.images = updates.images;
+  if (updates.isAvailable !== undefined)
+    product.isAvailable = updates.isAvailable;
+
+  await product.save();
+
+  const updated = await findPublicProduct(productId);
+
+  res.status(200).json({
+    success: true,
+    message: "Product updated successfully",
+    data: toPublicProduct(
+      updated as unknown as ProductSource
+    ),
+  });
+};
+
+export const deleteProduct = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const productId = String(req.params.id ?? "");
+
+  if (!isValidObjectId(productId)) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid product id",
+    });
+    return;
+  }
+
+  const product = await Product.findById(productId);
+
+  if (!product) {
+    res.status(404).json({
+      success: false,
+      message: "Product not found",
+    });
+    return;
+  }
+
+  if (product.operator.toString() !== req.user?.id) {
+    res.status(403).json({
+      success: false,
+      message:
+        "You can only manage your own products",
+    });
+    return;
+  }
+
+  await product.deleteOne();
+
+  res.status(200).json({
+    success: true,
+    message: "Product deleted successfully",
+  });
+};
