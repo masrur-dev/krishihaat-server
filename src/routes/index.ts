@@ -1,5 +1,8 @@
 import { Router } from "express";
 
+import dashboardRoutes from "../modules/dashboard/dashboard.routes";
+import userRoutes from "../modules/user/user.routes";
+
 const router = Router();
 
 router.get("/health", (_req, res) => {
@@ -8,5 +11,8 @@ router.get("/health", (_req, res) => {
     message: "KrishiHaat API is healthy",
   });
 });
+
+router.use("/users", userRoutes);
+router.use("/dashboard", dashboardRoutes);
 
 export default router;

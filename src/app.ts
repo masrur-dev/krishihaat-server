@@ -4,6 +4,10 @@ import { toNodeHandler } from "better-auth/node";
 
 import config from "./config";
 import { auth } from "./config/auth";
+import {
+  errorHandler,
+  notFoundHandler,
+} from "./middlewares/error-handler";
 import router from "./routes";
 
 const app = express();
@@ -33,5 +37,9 @@ app.get("/", (_req, res) => {
     message: "Welcome to KrishiHaat API",
   });
 });
+
+// Error handling
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 export default app;
