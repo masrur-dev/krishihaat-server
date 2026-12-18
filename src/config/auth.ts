@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { jwt } from "better-auth/plugins";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { MongoClient } from "mongodb";
 
@@ -23,6 +24,31 @@ export const auth = betterAuth({
     minPasswordLength: 6,
     maxPasswordLength: 128,
   },
+
+  socialProviders: config.googleAuthEnabled
+    ? {
+        google: {
+          clientId: config.googleClientId as string,
+          clientSecret: config.googleClientSecret as string,
+        },
+      }
+    : {},
+
+  plugins: [
+    jwt({
+      jwt: {
+        issuer: config.jwtIssuer,
+        audience: config.jwtAudience,
+        expirationTime: "1h",
+        definePayload: ({ user }) => ({
+          role: user.role,
+          email: user.email,
+          name: user.name,
+          isVerified: user.isVerified,
+        }),
+      },
+    }),
+  ],
 
   user: {
     modelName: "users",
