@@ -29,7 +29,7 @@ without executing it.
 ## Architecture
 
 - `src/config` centralizes validated environment configuration, database connection and Better Auth setup.
-- `src/modules/user` contains the user model, interface, validation and Better Auth registration hooks.
+- `src/modules/user` contains the user model, interface, validation, Better Auth registration hooks, profile update, admin listing and operator verification controllers.
 - `src/modules/auth` contains JWT authentication and role authorization middleware.
 - `src/modules/dashboard` contains protected role-based dashboard endpoints.
 - `src/middlewares` contains JSON 404 and error handlers.
@@ -45,13 +45,15 @@ without executing it.
 - JWT tokens are issued at `/api/auth/token` from an authenticated session and verified via JWKS at `/api/auth/jwks`.
 - Protected endpoints require `Authorization: Bearer <token>`.
 - Role checks: `user` -> `/api/dashboard/buyer`, `operator` -> `/api/dashboard/operator`, `admin` -> `/api/dashboard/admin`.
+- `PATCH /api/users/me` accepts only `name`, `phone`, `district`, `address` and `farmName`; unknown fields such as `role` and `isVerified` are rejected.
+- `GET /api/users` and `PATCH /api/users/:id/verify` are admin-only. Verification applies only to `operator` accounts; role changes remain an operational database action.
 - Admin accounts must be provisioned operationally, never through public registration.
 
 ## Testing Notes
 
 - `npm test` starts the API on an available local port against the configured MongoDB database.
 - Tests create uniquely named `phase2.test.*@example.com` records and do not delete database records; cleanup must respect the project rule against deleting existing records.
-- Tests cover buyer/operator registration, validation failures, duplicate emails, privilege escalation prevention, login, sessions, JWT issuance, invalid tokens, role restrictions, logout and admin authorization.
+- Tests cover buyer/operator registration, validation failures, duplicate emails, privilege escalation prevention, login, sessions, JWT issuance and claims, Google OAuth authorization URL wiring, invalid tokens, role restrictions, profile updates, admin user listing/filtering, operator verification/revocation, logout and admin authorization (43 tests).
 
 ## Git
 

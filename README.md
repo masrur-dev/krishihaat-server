@@ -8,8 +8,9 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - Better Auth email/password and Google OAuth configuration.
 - Secure buyer and operator registration with Zod validation and privilege-escalation prevention.
 - Better Auth JWT plugin with JWKS verification and role-based authorization middleware.
-- Protected profile and buyer/operator/admin dashboard endpoints.
-- Automated authentication and registration security test suite.
+- Protected profile management, admin user listing and admin operator verification endpoints.
+- Buyer/operator/admin dashboard endpoints with JWT role checks.
+- Automated authentication, profile and operator verification test suite.
 
 ## Getting Started
 
@@ -59,6 +60,9 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `GET /api/health` - health check.
 - `/api/auth/*` - Better Auth authentication, JWT token (`/api/auth/token`) and JWKS (`/api/auth/jwks`).
 - `GET /api/users/me` - authenticated user profile (Bearer JWT).
+- `PATCH /api/users/me` - update own profile fields; rejects `role` and `isVerified` injection.
+- `GET /api/users` - admin-only user listing with `role`, `verified`, `search`, `page` and `limit` filters.
+- `PATCH /api/users/:id/verify` - admin-only operator verification toggle (`{ "isVerified": true | false }`).
 - `GET /api/dashboard/buyer` - buyer-only route (`user` role).
 - `GET /api/dashboard/operator` - operator-only route (`operator` role).
 - `GET /api/dashboard/admin` - admin-only route (`admin` role).
