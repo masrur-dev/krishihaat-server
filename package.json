@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "tsx scripts/test-auth.ts",
+    "test": "tsx scripts/test-auth.ts && tsx scripts/test-products.ts",
+    "test:products": "tsx scripts/test-products.ts",
     "test:users": "tsx scripts/test-users.ts",
     "dev": "tsx watch src/server.ts",
     "build": "tsup src/server.ts --format esm --clean",
