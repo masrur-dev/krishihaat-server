@@ -12,7 +12,8 @@
 - `npm run dev` - start the API with `tsx watch`.
 - `npm run typecheck` - run TypeScript typecheck.
 - `npm run build` - build with `tsup`.
-- `npm test` - run the authentication and registration security test suite.
+- `npm test` - run the authentication and product integration test suites.
+- `npm run test:products` - run the product marketplace integration suite.
 - `npm run test:users` - run the legacy user verification script.
 
 Run typecheck, tests and build after backend changes. Never claim a test passed
@@ -31,9 +32,10 @@ without executing it.
 - `src/config` centralizes validated environment configuration, database connection and Better Auth setup.
 - `src/modules/user` contains the user model, interface, validation, Better Auth registration hooks, profile update, admin listing and operator verification controllers.
 - `src/modules/auth` contains JWT authentication and role authorization middleware.
+- `src/modules/product` contains the harvest/product model, validation, CRUD and catalog controllers.
 - `src/modules/dashboard` contains protected role-based dashboard endpoints.
 - `src/middlewares` contains JSON 404 and error handlers.
-- `src/routes` mounts `/api/health`, `/api/users` and `/api/dashboard`.
+- `src/routes` mounts `/api/health`, `/api/users`, `/api/products` and `/api/dashboard`.
 - Better Auth routes are mounted at `/api/auth/*`.
 
 ## Authentication And Authorization
@@ -48,12 +50,14 @@ without executing it.
 - `PATCH /api/users/me` accepts only `name`, `phone`, `district`, `address` and `farmName`; unknown fields such as `role` and `isVerified` are rejected.
 - `GET /api/users` and `PATCH /api/users/:id/verify` are admin-only. Verification applies only to `operator` accounts; role changes remain an operational database action.
 - Admin accounts must be provisioned operationally, never through public registration.
+- Product catalog reads (`GET /api/products`, `GET /api/products/:id`) are public. `GET /api/products/mine`, create, update and delete require an operator JWT and ownership is enforced for mutations.
+- Products use validated external http(s) image URLs (maximum 5); no file upload service is configured.
 
 ## Testing Notes
 
 - `npm test` starts the API on an available local port against the configured MongoDB database.
 - Tests create uniquely named `phase2.test.*@example.com` records and do not delete database records; cleanup must respect the project rule against deleting existing records.
-- Tests cover buyer/operator registration, validation failures, duplicate emails, privilege escalation prevention, login, sessions, JWT issuance and claims, Google OAuth authorization URL wiring, invalid tokens, role restrictions, profile updates, admin user listing/filtering, operator verification/revocation, logout and admin authorization (43 tests).
+- Tests cover buyer/operator registration, validation failures, duplicate emails, privilege escalation prevention, login, sessions, JWT issuance and claims, Google OAuth authorization URL wiring, invalid tokens, role restrictions, profile updates, admin user listing/filtering, operator verification/revocation, logout and admin authorization (43 tests), plus product CRUD, validation, catalog filters and ownership security (12 tests).
 
 ## Git
 

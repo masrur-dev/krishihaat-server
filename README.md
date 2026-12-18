@@ -10,7 +10,8 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - Better Auth JWT plugin with JWKS verification and role-based authorization middleware.
 - Protected profile management, admin user listing and admin operator verification endpoints.
 - Buyer/operator/admin dashboard endpoints with JWT role checks.
-- Automated authentication, profile and operator verification test suite.
+- Harvest/product marketplace APIs: operator inventory CRUD, public catalog filters and product details.
+- Automated authentication, profile, operator verification and product integration test suites.
 
 ## Getting Started
 
@@ -52,7 +53,8 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `npm run build` - build with `tsup`.
 - `npm run start` - start the production build.
 - `npm run typecheck` - run TypeScript typecheck.
-- `npm test` - run the authentication and registration security tests.
+- `npm test` - run the authentication and product integration tests.
+- `npm run test:products` - run the product marketplace tests.
 - `npm run test:users` - run the legacy user verification script.
 
 ## API Overview
@@ -63,6 +65,12 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `PATCH /api/users/me` - update own profile fields; rejects `role` and `isVerified` injection.
 - `GET /api/users` - admin-only user listing with `role`, `verified`, `search`, `page` and `limit` filters.
 - `PATCH /api/users/:id/verify` - admin-only operator verification toggle (`{ "isVerified": true | false }`).
+- `GET /api/products` - public product catalog with `district`, `category`, `available`, `search`, `page` and `limit` filters.
+- `GET /api/products/:id` - public product details with operator farm info.
+- `GET /api/products/mine` - operator-only inventory listing.
+- `POST /api/products` - operator-only product publishing.
+- `PATCH /api/products/:id` - operator-only inventory update (owner only).
+- `DELETE /api/products/:id` - operator-only product deletion (owner only).
 - `GET /api/dashboard/buyer` - buyer-only route (`user` role).
 - `GET /api/dashboard/operator` - operator-only route (`operator` role).
 - `GET /api/dashboard/admin` - admin-only route (`admin` role).
