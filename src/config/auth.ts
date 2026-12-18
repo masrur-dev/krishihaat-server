@@ -8,6 +8,10 @@ import { validateRegistration } from "../modules/user/user.hooks";
 
 const client = new MongoClient(config.mongodbUri);
 
+export const closeAuthDatabase = async (): Promise<void> => {
+  await client.close();
+};
+
 export const auth = betterAuth({
   database: mongodbAdapter(client.db("krishihaatDB"), {
     client,
