@@ -1,7 +1,9 @@
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { MongoClient } from "mongodb";
+
 import config from "./index";
+import { validateRegistration } from "../modules/user/user.hooks";
 
 const client = new MongoClient(config.mongodbUri);
 
@@ -58,6 +60,30 @@ export const auth = betterAuth({
         required: false,
         defaultValue: false,
         input: false,
+      },
+    },
+  },
+
+  hooks: {
+    before: validateRegistration,
+  },
+
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user, ctx) => {
+          const isOperator =
+            ctx?.path === "/sign-up/email" &&
+            ctx.body?.requestedRole === "operator";
+
+          return {
+            data: {
+              ...user,
+              role: isOperator ? "operator" : "user",
+              isVerified: false,
+            },
+          };
+        },
       },
     },
   },
