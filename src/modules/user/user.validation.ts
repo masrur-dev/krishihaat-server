@@ -1,5 +1,39 @@
 import { z } from "zod";
 import { BANGLADESH_DISTRICTS } from "../../constants/districts";
+import {
+  ASSISTANT_PREFERENCES,
+  DEFAULT_ASSISTANT_PREFERENCE,
+} from "../../constants/assistants";
+
+export { DEFAULT_ASSISTANT_PREFERENCE };
+
+export const PROFILE_AVATAR_PRESETS = [
+  "/avatars/sprout.svg",
+  "/avatars/sun.svg",
+  "/avatars/leaf.svg",
+  "/avatars/water.svg",
+] as const;
+
+const secureImageUrlSchema = z
+  .string()
+  .trim()
+  .max(500, "Profile image URL is too long")
+  .url("Invalid profile image URL")
+  .refine(
+    (value) => {
+      try {
+        return new URL(value).protocol === "https:";
+      } catch {
+        return false;
+      }
+    },
+    "Profile image must use HTTPS"
+  );
+
+const profileImageSchema = z.union([
+  z.enum(PROFILE_AVATAR_PRESETS),
+  secureImageUrlSchema,
+]);
 
 export const registerUserSchema = z
   .object({
@@ -39,6 +73,12 @@ export const registerUserSchema = z
       .string()
       .trim()
       .max(150, "Farm name is too long")
+      .optional(),
+
+    image: secureImageUrlSchema.optional(),
+
+    assistantPreference: z
+      .enum(ASSISTANT_PREFERENCES)
       .optional(),
   })
   .superRefine((data, ctx) => {
@@ -83,6 +123,10 @@ export const updateProfileSchema = z
       .trim()
       .min(1, "Farm name cannot be empty")
       .max(150, "Farm name is too long"),
+
+    image: profileImageSchema.nullable(),
+
+    assistantPreference: z.enum(ASSISTANT_PREFERENCES),
   })
   .partial()
   .strict();

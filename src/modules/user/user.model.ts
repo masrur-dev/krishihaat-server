@@ -27,6 +27,12 @@ const userSchema = new Schema<IUser>(
       default: null,
     },
 
+    assistantPreference: {
+      type: String,
+      enum: ["krishi_bhai", "krishi_apu", "krishi_bot"],
+      default: "krishi_bhai",
+    },
+
     role: {
       type: String,
       enum: ["user", "operator", "admin"],

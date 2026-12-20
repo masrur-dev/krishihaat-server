@@ -16,6 +16,23 @@ export const errorHandler = (
   res: Response,
   _next: NextFunction
 ): void => {
+  const typedError = error as {
+    message?: unknown;
+    status?: unknown;
+    type?: unknown;
+  };
+
+  if (
+    typedError?.type === "entity.too.large" ||
+    typedError?.status === 413
+  ) {
+    res.status(413).json({
+      success: false,
+      message: "Profile photo must be 3 MB or smaller",
+    });
+    return;
+  }
+
   console.error(
     "Unhandled server error:",
     error instanceof Error ? error.message : "Unknown error"

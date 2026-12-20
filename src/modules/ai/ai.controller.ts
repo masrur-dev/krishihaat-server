@@ -9,6 +9,14 @@ import {
 } from "../../constants/products";
 import { Product } from "../product/product.model";
 import {
+  ASSISTANT_PREFERENCES,
+  type TAssistantPreference,
+} from "../../constants/assistants";
+import {
+  buildAssistantSystemInstruction,
+  buildHarvestContext,
+} from "./assistant.service";
+import {
   generateGeminiText,
   isGeminiConfigured,
 } from "./gemini.service";
@@ -52,6 +60,32 @@ const descriptionSchema = z
       .string()
       .trim()
       .max(300, "Notes are too long")
+      .optional(),
+  })
+  .strict();
+
+const assistantSchema = z
+  .object({
+    message: z
+      .string()
+      .trim()
+      .min(2, "Message is too short")
+      .max(600, "Message is too long"),
+    identity: z.enum(ASSISTANT_PREFERENCES),
+    history: z
+      .array(
+        z
+          .object({
+            role: z.enum(["user", "assistant"]),
+            content: z
+              .string()
+              .trim()
+              .min(1)
+              .max(1000, "Conversation history is too long"),
+          })
+          .strict()
+      )
+      .max(8, "Conversation history is too long")
       .optional(),
   })
   .strict();
@@ -190,5 +224,65 @@ export const generateProductDescription = async (
   res.status(200).json({
     success: true,
     data: { description: result.text },
+  });
+};
+
+export const getAssistantReply = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const parsed = assistantSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: validationMessage(parsed.error.issues),
+    });
+    return;
+  }
+
+  if (!isGeminiConfigured()) {
+    res.status(503).json({
+      success: false,
+      message: "Gemini AI is not configured",
+    });
+    return;
+  }
+
+  const { message, identity, history = [] } = parsed.data;
+  const harvestContext = await buildHarvestContext();
+  const historyText =
+    history.length > 0
+      ? history
+          .map(
+            (item) =>
+              `${item.role === "user" ? "User" : "Assistant"}: ${item.content}`
+          )
+          .join("\n")
+      : "(new conversation)";
+  const prompt = `Live KrishiHaat harvest data:\n${harvestContext}\n\nRecent conversation:\n${historyText}\n\nUser: ${message}`;
+
+  const result = await generateGeminiText(
+    prompt,
+    buildAssistantSystemInstruction(
+      identity as TAssistantPreference
+    )
+  );
+
+  if (!result.ok) {
+    res.status(502).json({
+      success: false,
+      message:
+        result.error ?? "Unable to get assistant response",
+    });
+    return;
+  }
+
+  res.status(200).json({
+    success: true,
+    data: {
+      assistant: identity,
+      reply: result.text,
+    },
   });
 };

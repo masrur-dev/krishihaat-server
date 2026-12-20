@@ -11,6 +11,13 @@ import {
   updateProfileSchema,
   verifyOperatorSchema,
 } from "./user.validation";
+import {
+  DEFAULT_ASSISTANT_PREFERENCE,
+} from "../../constants/assistants";
+import {
+  isProfilePhotoUploadConfigured,
+  uploadProfilePhotoToHost,
+} from "./profile-photo.service";
 
 interface PublicUserSource extends IUser {
   _id: { toString(): string };
@@ -23,6 +30,9 @@ function toPublicUser(user: PublicUserSource) {
     email: user.email,
     emailVerified: user.emailVerified,
     image: user.image ?? null,
+    assistantPreference:
+      user.assistantPreference ??
+      DEFAULT_ASSISTANT_PREFERENCE,
     role: user.role,
     phone: user.phone,
     district: user.district,
@@ -50,7 +60,7 @@ export const getCurrentUser = async (
 ): Promise<void> => {
   const user = await User.findById(req.user?.id)
     .select(
-      "name email emailVerified image role phone district address farmName isVerified createdAt updatedAt"
+      "name email emailVerified image assistantPreference role phone district address farmName isVerified createdAt updatedAt"
     )
     .lean();
 
@@ -125,6 +135,11 @@ export const updateCurrentUser = async (
     user.address = updates.address;
   if (updates.farmName !== undefined)
     user.farmName = updates.farmName;
+  if (updates.image !== undefined)
+    user.image = updates.image;
+  if (updates.assistantPreference !== undefined)
+    user.assistantPreference =
+      updates.assistantPreference;
 
   await user.save();
 
@@ -167,7 +182,7 @@ export const listUsers = async (
   const [users, total] = await Promise.all([
     User.find(filter)
       .select(
-        "name email emailVerified image role phone district address farmName isVerified createdAt updatedAt"
+        "name email emailVerified image assistantPreference role phone district address farmName isVerified createdAt updatedAt"
       )
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
@@ -241,5 +256,44 @@ export const updateOperatorVerification = async (
       ? "Operator verified successfully"
       : "Operator verification revoked",
     data: toPublicUser(user.toObject()),
+  });
+};
+
+export const uploadProfilePhoto = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  if (!isProfilePhotoUploadConfigured()) {
+    res.status(503).json({
+      success: false,
+      message: "Profile photo hosting is not configured",
+    });
+    return;
+  }
+
+  if (!Buffer.isBuffer(req.body)) {
+    res.status(400).json({
+      success: false,
+      message:
+        "Upload a JPEG, PNG or WebP profile photo up to 3 MB",
+    });
+    return;
+  }
+
+  const result = await uploadProfilePhotoToHost(req.body);
+
+  if (!result.ok || !result.url) {
+    res.status(result.invalid ? 400 : 502).json({
+      success: false,
+      message:
+        result.error ?? "Profile photo upload failed",
+    });
+    return;
+  }
+
+  res.status(201).json({
+    success: true,
+    message: "Profile photo uploaded",
+    data: { url: result.url },
   });
 };

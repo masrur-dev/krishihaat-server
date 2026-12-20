@@ -4,6 +4,11 @@ import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { MongoClient } from "mongodb";
 
 import config from "./index";
+import {
+  ASSISTANT_PREFERENCES,
+  DEFAULT_ASSISTANT_PREFERENCE,
+  type TAssistantPreference,
+} from "../constants/assistants";
 import { validateRegistration } from "../modules/user/user.hooks";
 
 const client = new MongoClient(config.mongodbUri);
@@ -58,6 +63,13 @@ export const auth = betterAuth({
     modelName: "users",
 
     additionalFields: {
+      assistantPreference: {
+        type: "string",
+        required: false,
+        defaultValue: DEFAULT_ASSISTANT_PREFERENCE,
+        input: false,
+      },
+
       role: {
         type: "string",
         required: false,
@@ -105,12 +117,20 @@ export const auth = betterAuth({
           const isOperator =
             ctx?.path === "/sign-up/email" &&
             ctx.body?.requestedRole === "operator";
+          const requestedAssistant =
+            ctx?.body?.assistantPreference;
+          const assistantPreference = (
+            ASSISTANT_PREFERENCES as readonly string[]
+          ).includes(String(requestedAssistant))
+            ? (requestedAssistant as TAssistantPreference)
+            : DEFAULT_ASSISTANT_PREFERENCE;
 
           return {
             data: {
               ...user,
               role: isOperator ? "operator" : "user",
               isVerified: false,
+              assistantPreference,
             },
           };
         },

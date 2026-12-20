@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "tsx scripts/test-config.ts && tsx scripts/test-auth.ts && tsx scripts/test-products.ts && tsx scripts/test-orders.ts && tsx scripts/test-security.ts && tsx scripts/test-phase7.ts && tsx scripts/test-main.ts",
+    "test": "tsx scripts/test-config.ts && tsx scripts/test-auth.ts && tsx scripts/test-products.ts && tsx scripts/test-orders.ts && tsx scripts/test-security.ts && tsx scripts/test-phase7.ts && tsx scripts/test-profile-assistant.ts && tsx scripts/test-main.ts",
     "test:products": "tsx scripts/test-products.ts",
     "test:orders": "tsx scripts/test-orders.ts",
     "test:security": "tsx scripts/test-security.ts",
@@ -17,7 +17,8 @@
     "build": "tsup src/server.ts --format esm --clean",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test:config": "tsx scripts/test-config.ts"
+    "test:config": "tsx scripts/test-config.ts",
+    "test:profile": "tsx scripts/test-profile-assistant.ts"
   },
   "keywords": [],
   "type": "module",

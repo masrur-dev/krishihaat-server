@@ -7,6 +7,7 @@ import {
 import { createRateLimiter } from "../../middlewares/rate-limit";
 import {
   generateProductDescription,
+  getAssistantReply,
   getHarvestAdvisory,
 } from "./ai.controller";
 
@@ -23,6 +24,12 @@ router.post(
   authorize("operator"),
   aiRateLimiter,
   getHarvestAdvisory
+);
+router.post(
+  "/assistant",
+  authenticate,
+  aiRateLimiter,
+  getAssistantReply
 );
 router.post(
   "/product-description",
