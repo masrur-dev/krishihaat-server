@@ -47,7 +47,10 @@ const { default: connectDB } = await import("../src/config/db");
 const { default: mongoose } = await import("mongoose");
 const { closeAuthDatabase } = await import("../src/config/auth");
 const { User } = await import("../src/modules/user/user.model");
-const { buildHarvestContext } = await import(
+const {
+  buildAssistantSystemInstruction,
+  buildHarvestContext,
+} = await import(
   "../src/modules/ai/assistant.service"
 );
 
@@ -385,6 +388,18 @@ async function main(): Promise<void> {
     assert.match(context, /available 5000 kg/);
     assert.match(context, /district Rajshahi/);
     pass("assistant context includes live harvest data from crops collection");
+
+    for (const [identity, displayName] of [
+      ["krishi_bhai", "Krishi Bhai"],
+      ["krishi_apu", "Krishi Apu"],
+      ["krishi_bot", "Krishi Bot"],
+    ] as const) {
+      const instruction = buildAssistantSystemInstruction(identity);
+      assert.match(instruction, new RegExp(displayName));
+      assert.match(instruction, /natural Bangla/);
+      assert.match(instruction, /English/);
+    }
+    pass("all assistant identities support Bangla and English with live-data guidance");
   } finally {
     await new Promise<void>((resolve, reject) => {
       server.close((error) => {
