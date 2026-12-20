@@ -9,10 +9,6 @@ function gatewayBaseUrl(): string {
     : LIVE_BASE_URL;
 }
 
-function callbackBaseUrl(): string {
-  return `${config.betterAuthUrl.replace(/\/$/, "")}/api/payments/sslcommerz`;
-}
-
 export function isSslcommerzConfigured(): boolean {
   return Boolean(
     config.sslcommerzEnabled &&
@@ -50,17 +46,16 @@ export async function createSslcommerzSession(
     };
   }
 
-  const callbackBase = callbackBaseUrl();
   const body = new URLSearchParams({
     store_id: config.sslcommerzStoreId,
     store_passwd: config.sslcommerzStorePassword,
     total_amount: input.amount.toFixed(2),
     currency: "BDT",
     tran_id: input.tranId,
-    success_url: `${callbackBase}/success`,
-    fail_url: `${callbackBase}/fail`,
-    cancel_url: `${callbackBase}/cancel`,
-    ipn_url: `${callbackBase}/ipn`,
+    success_url: config.sslcommerzSuccessUrl,
+    fail_url: config.sslcommerzFailUrl,
+    cancel_url: config.sslcommerzCancelUrl,
+    ipn_url: config.sslcommerzIpnUrl,
     cus_name: input.customerName || "KrishiHaat Buyer",
     cus_email:
       input.customerEmail || "buyer@krishihaat.local",

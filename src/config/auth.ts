@@ -21,7 +21,7 @@ export const auth = betterAuth({
   baseURL: config.betterAuthUrl,
   basePath: "/api/auth",
 
-  trustedOrigins: [config.clientUrl],
+  trustedOrigins: config.trustedOrigins,
 
   emailAndPassword: {
     enabled: true,

@@ -20,7 +20,7 @@ app.use(securityHeaders);
 // CORS middleware
 app.use(
   cors({
-    origin: config.clientUrl,
+    origin: config.trustedOrigins,
     credentials: true,
   })
 );

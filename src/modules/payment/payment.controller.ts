@@ -71,9 +71,7 @@ function redirectToClient(
   outcome: string,
   orderId?: string
 ): void {
-  const url = new URL(
-    `${config.clientUrl.replace(/\/$/, "")}/dashboard/buyer`
-  );
+  const url = new URL(config.paymentRedirectUrl);
   url.searchParams.set("payment", outcome);
 
   if (orderId) {
