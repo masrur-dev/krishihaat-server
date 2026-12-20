@@ -39,6 +39,11 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
    ```env
    GOOGLE_CLIENT_ID=
    GOOGLE_CLIENT_SECRET=
+   SSLCOMMERZ_STORE_ID=
+   SSLCOMMERZ_STORE_PASSWORD=
+   SSLCOMMERZ_SANDBOX=true
+   GEMINI_API_KEY=
+   GEMINI_MODEL=gemini-2.0-flash
    AUTH_RATE_LIMIT_MAX=30
    AUTH_RATE_LIMIT_WINDOW_MS=900000
    ```
@@ -46,6 +51,8 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
    Add `${BETTER_AUTH_URL}/api/auth/callback/google` as an authorized redirect URI in Google Cloud Console.
 
    `AUTH_RATE_LIMIT_MAX` and `AUTH_RATE_LIMIT_WINDOW_MS` configure the in-memory sign-in/sign-up rate limit (default 30 requests per 15 minutes per IP and route).
+
+   SSLCommerz payments stay disabled until both store variables are set; keep `SSLCOMMERZ_SANDBOX=true` for sandbox testing. Gemini endpoints return `503` until `GEMINI_API_KEY` is set. Credentials are only read server-side.
 
 4. Start the development server:
 
@@ -59,10 +66,11 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `npm run build` - build with `tsup`.
 - `npm run start` - start the production build.
 - `npm run typecheck` - run TypeScript typecheck.
-- `npm test` - run the authentication, product, order and security integration tests.
+- `npm test` - run the authentication, product, order, security and Phase 7 integration tests.
 - `npm run test:products` - run the product marketplace tests.
 - `npm run test:orders` - run the pre-order and order lifecycle tests.
 - `npm run test:security` - run security header and auth rate limit tests.
+- `npm run test:phase7` - run harvest batch, SSLCommerz payment and Gemini guard tests.
 - `npm run test:users` - run the legacy user verification script.
 
 ## API Overview
@@ -85,6 +93,13 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `GET /api/orders` - admin-only order oversight with `status`, `search`, `page` and `limit`.
 - `GET /api/orders/:id` - buyer, assigned operator or admin order details.
 - `PATCH /api/orders/:id/status` - role-restricted order status transition.
+- `GET/POST /api/products/:productId/batches` - list/create harvest batches for the owning operator (admin may list).
+- `PATCH/DELETE /api/products/:productId/batches/:batchId` - update or delete an untouched batch.
+- `GET /api/payments/sslcommerz/status` - public payment availability flag (no secrets).
+- `POST /api/payments/sslcommerz/initiate` - buyer-only payment session creation for own pending SSLCommerz order.
+- `POST /api/payments/sslcommerz/{success,fail,cancel,ipn}` - SSLCommerz callbacks validated server-side.
+- `POST /api/ai/advisory` - operator-only Gemini harvest advisory.
+- `POST /api/ai/product-description` - operator-only Gemini product description generator.
 - `GET /api/dashboard/buyer` - buyer-only route (`user` role).
 - `GET /api/dashboard/operator` - operator-only route (`operator` role).
 - `GET /api/dashboard/admin` - admin-only route (`admin` role).
@@ -94,6 +109,8 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - Responses include `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy`; HSTS is enabled when `NODE_ENV=production`, and `X-Powered-By` is disabled.
 - `/api/auth/sign-in/*` and `/api/auth/sign-up/*` are rate limited with `429` and `Retry-After`. The limiter is in-memory per server process; use an upstream proxy/WAF limiter when running multiple instances.
 - JSON and URL-encoded request bodies are limited to `1mb`.
+- SSLCommerz callbacks validate the transaction with the gateway validation API and check the tran id and amount before marking an order paid; credentials never reach the client.
+- AI routes are operator-only and rate limited (30 requests per 15 minutes per IP and route). Gemini keys stay server-side.
 - Production requires `CLIENT_URL`; `BETTER_AUTH_URL` and `CLIENT_URL` must be valid HTTP(S) URLs. Unexpected errors return generic 500 responses without stack traces.
 
 ## Production Deployment

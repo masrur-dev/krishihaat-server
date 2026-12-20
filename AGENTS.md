@@ -16,6 +16,7 @@
 - `npm run test:products` - run the product marketplace integration suite.
 - `npm run test:orders` - run the pre-order and order lifecycle integration suite.
 - `npm run test:security` - run security header and auth rate limit tests.
+- `npm run test:phase7` - run Phase 7 batch, payment and AI integration tests.
 - `npm run test:users` - run the legacy user verification script.
 
 Run typecheck, tests and build after backend changes. Never claim a test passed
@@ -27,7 +28,10 @@ without executing it.
 - Required variables: `PORT`, `CLIENT_URL`, `MONGODB_URI`, `BETTER_AUTH_SECRET` (minimum 32 characters), `BETTER_AUTH_URL`.
 - Optional Google OAuth variables: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Google OAuth is enabled only when both are set.
 - Google OAuth authorized redirect URI: `${BETTER_AUTH_URL}/api/auth/callback/google`.
-- Never commit `.env` or expose credentials/tokens in logs or responses.
+- Optional SSLCommerz variables: `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_SANDBOX` (default `true`). Payments are enabled only when store id and password are set.
+- Optional Gemini variables: `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-2.0-flash`). AI endpoints return `503` when no key is set.
+- Never commit `.env` or expose credentials/tokens in logs or responses. All gateway and Gemini calls must stay server-side.
+- SSLCommerz callbacks use `${BETTER_AUTH_URL}/api/payments/sslcommerz/{success,fail,cancel,ipn}`.
 
 ## Architecture
 
@@ -35,10 +39,13 @@ without executing it.
 - `src/modules/user` contains the user model, interface, validation, Better Auth registration hooks, profile update, admin listing and operator verification controllers.
 - `src/modules/auth` contains JWT authentication and role authorization middleware.
 - `src/modules/product` contains the harvest/product model, validation, CRUD and catalog controllers.
-- `src/modules/order` contains the pre-order model, validation, stock reservation, status transitions and oversight controllers.
+- `src/modules/order` contains the pre-order model, validation, stock reservation, batch allocation, payment status, status transitions and oversight controllers.
+- `src/modules/harvest-batch` contains harvest batch model, validation, CRUD and FIFO allocation/restore services.
+- `src/modules/payment` contains SSLCommerz session/validation services and payment initiation/callback controllers.
+- `src/modules/ai` contains Gemini advisory and product description services/controllers.
 - `src/modules/dashboard` contains protected role-based dashboard endpoints.
 - `src/middlewares` contains JSON 404/error handlers, security headers and the in-memory rate limiter.
-- `src/routes` mounts `/api/health`, `/api/users`, `/api/products`, `/api/orders` and `/api/dashboard`.
+- `src/routes` mounts `/api/health`, `/api/users`, `/api/products` (including `/:productId/batches`), `/api/orders`, `/api/payments`, `/api/ai` and `/api/dashboard`.
 - Better Auth routes are mounted at `/api/auth/*`.
 
 ## Authentication And Authorization
@@ -59,6 +66,9 @@ without executing it.
 - Status flow: `pending -> confirmed -> delivered`, with cancellation allowed from `pending` (buyer owner, assigned operator or admin) and from `confirmed` (admin only). Terminal statuses cannot change.
 - Buyers can only create and list their own orders; operators can only manage orders assigned to them; admins can list/filter all orders and cancel pending/confirmed orders.
 - Products with existing orders cannot be deleted; operators should mark them unavailable instead.
+- Harvest batches are created by the product owner; creating a batch increments product stock. Orders allocate active, non-expired batches FIFO and cancellation restores batch stock.
+- SSLCommerz orders start with `paymentStatus: pending`; only the buyer owner can initiate payment. Success/IPN callbacks must validate via the SSLCommerz validation API, match the transaction id and amount, and mark orders paid idempotently. COD orders use `not_required`.
+- AI endpoints are operator-only (except none public), rate limited, and require a server-side Gemini key. Never return API keys or raw upstream errors to clients.
 - `src/app.ts` sets security headers, disables `X-Powered-By`, limits JSON/urlencoded bodies to `1mb` and rate limits `/api/auth/sign-in/*` and `/api/auth/sign-up/*` (configured by `AUTH_RATE_LIMIT_MAX` and `AUTH_RATE_LIMIT_WINDOW_MS`, default 30 per 15 minutes). The limiter is per-process; use upstream rate limiting for multi-instance deployments.
 - `src/config/index.ts` validates URL configuration and requires `CLIENT_URL` when `NODE_ENV=production`.
 
@@ -66,7 +76,7 @@ without executing it.
 
 - `npm test` starts the API on an available local port against the configured MongoDB database.
 - Tests create uniquely named `phase2.test.*@example.com` records and do not delete database records; cleanup must respect the project rule against deleting existing records.
-- Tests cover buyer/operator registration, validation failures, duplicate emails, privilege escalation prevention, login, sessions, JWT issuance and claims, Google OAuth authorization URL wiring, invalid tokens, role restrictions, profile updates, admin user listing/filtering, operator verification/revocation, logout and admin authorization (43 tests), plus product CRUD, validation, catalog filters and ownership security (12 tests), plus order creation, atomic stock reservation, concurrent overselling prevention, ownership access, status transitions, cancellation restores and admin oversight (13 tests), plus security headers and auth rate limiting (2 tests).
+- Tests cover buyer/operator registration, validation failures, duplicate emails, privilege escalation prevention, login, sessions, JWT issuance and claims, Google OAuth authorization URL wiring, invalid tokens, role restrictions, profile updates, admin user listing/filtering, operator verification/revocation, logout and admin authorization (43 tests), plus product CRUD, validation, catalog filters and ownership security (12 tests), plus order creation, atomic stock reservation, concurrent overselling prevention, ownership access, status transitions, cancellation restores and admin oversight (13 tests), plus security headers and auth rate limiting (2 tests), plus Phase 7 harvest batches, FIFO allocation, cancellation restore, SSLCommerz payment guards and Gemini configuration guards (17 tests; 87 total).
 
 ## Git
 
