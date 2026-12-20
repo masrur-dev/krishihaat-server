@@ -307,6 +307,23 @@ try {
   );
   pass("CORS omits headers for untrusted origins");
 
+  const unauthenticatedLink = await fetch(
+    `${baseUrl}/api/auth/link-social`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://app.krishihaat.test",
+      },
+      body: JSON.stringify({
+        provider: "google",
+        callbackURL: "https://app.krishihaat.test/dashboard/profile",
+      }),
+    }
+  );
+  assert.equal(unauthenticatedLink.status, 401);
+  pass("Google account linking requires an authenticated session");
+
   const socialResponse = await fetch(
     `${baseUrl}/api/auth/sign-in/social`,
     {

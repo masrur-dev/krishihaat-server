@@ -28,6 +28,16 @@ export const auth = betterAuth({
 
   trustedOrigins: config.trustedOrigins,
 
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ["google"],
+      allowDifferentEmails: false,
+      requireLocalEmailVerified: true,
+      disableImplicitLinking: true,
+    },
+  },
+
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 6,
