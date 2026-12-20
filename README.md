@@ -14,6 +14,9 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - Pre-order and order APIs: atomic stock reservation, buyer history, operator order management and admin oversight.
 - Automated authentication, profile, operator verification, product, order and security integration test suites.
 - Security headers, 1 MB body limits, auth endpoint rate limiting and production environment validation.
+- Five business collections (`users`, `crops`, `batches`, `orders`, `payments`), validated SSLCommerz payment records with `refund_pending`/`refunded` workflow and admin payment listing/refund endpoints.
+- Batch expiry propagation to crop stock/availability and MongoDB aggregation statistics for public and admin dashboards.
+- Seed and legacy collection migration scripts (`npm run seed`, `npm run migrate:collections`).
 
 ## Getting Started
 
@@ -71,6 +74,9 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `npm run test:orders` - run the pre-order and order lifecycle tests.
 - `npm run test:security` - run security header and auth rate limit tests.
 - `npm run test:phase7` - run harvest batch, SSLCommerz payment and Gemini guard tests.
+- `npm run test:main` - run Main Part stats, payments/refunds, batch and pagination tests.
+- `npm run seed` - idempotently seed demo users (`seed.admin@krishihaat.test` / `Admin12345`, `seed.operator@krishihaat.test` / `Operator123`, `seed.operator2@krishihaat.test` / `Operator123`, `seed.buyer@krishihaat.test` / `Buyer12345`), crops, batches, orders and payments without deleting records.
+- `npm run migrate:collections` - copy/rename legacy `products` and `harvest_batches` documents into `crops` and `batches`; source collections stay intact unless `--cleanup-legacy` is passed after verified copy.
 - `npm run test:users` - run the legacy user verification script.
 
 ## API Overview
@@ -81,7 +87,7 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `PATCH /api/users/me` - update own profile fields; rejects `role` and `isVerified` injection.
 - `GET /api/users` - admin-only user listing with `role`, `verified`, `search`, `page` and `limit` filters.
 - `PATCH /api/users/:id/verify` - admin-only operator verification toggle (`{ "isVerified": true | false }`).
-- `GET /api/products` - public product catalog with `district`, `category`, `available`, `search`, `page` and `limit` filters.
+- `GET /api/products` - public crop catalog with `district`, `category`, `available`, `search`, `page` and `limit` filters (default `limit=9`).
 - `GET /api/products/:id` - public product details with operator farm info.
 - `GET /api/products/mine` - operator-only inventory listing.
 - `POST /api/products` - operator-only product publishing.
@@ -94,9 +100,13 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `GET /api/orders/:id` - buyer, assigned operator or admin order details.
 - `PATCH /api/orders/:id/status` - role-restricted order status transition.
 - `GET/POST /api/products/:productId/batches` - list/create harvest batches for the owning operator (admin may list).
-- `PATCH/DELETE /api/products/:productId/batches/:batchId` - update or delete an untouched batch.
+- `PATCH/DELETE /api/products/:productId/batches/:batchId` - update batch code/expiry or delete an untouched batch. Mutations synchronize crop stock and availability; adding a batch recalculates stock from active, non-expired batches.
 - `GET /api/payments/sslcommerz/status` - public payment availability flag (no secrets).
-- `POST /api/payments/sslcommerz/initiate` - buyer-only payment session creation for own pending SSLCommerz order.
+- `POST /api/payments/sslcommerz/initiate` - buyer-only payment session creation for own pending SSLCommerz order; creates/upserts the payment record.
+- `GET /api/payments` - admin-only payment record listing with `status`, `search`, `page` and `limit` (default 9).
+- `PATCH /api/payments/:id/refund` - admin-only completion of a `refund_pending` payment, marking the payment and order `refunded`.
+- `GET /api/stats/public` - public aggregation stats (crops, available crops, verified farmers, districts, categories).
+- `GET /api/stats/admin` - admin-only MongoDB aggregation stats (users by role, crops by category/district, orders by status, monthly revenue, top crops, batches by status, payments by status).
 - `POST /api/payments/sslcommerz/{success,fail,cancel,ipn}` - SSLCommerz callbacks validated server-side.
 - `POST /api/ai/advisory` - operator-only Gemini harvest advisory.
 - `POST /api/ai/product-description` - operator-only Gemini product description generator.
@@ -109,7 +119,8 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - Responses include `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy`; HSTS is enabled when `NODE_ENV=production`, and `X-Powered-By` is disabled.
 - `/api/auth/sign-in/*` and `/api/auth/sign-up/*` are rate limited with `429` and `Retry-After`. The limiter is in-memory per server process; use an upstream proxy/WAF limiter when running multiple instances.
 - JSON and URL-encoded request bodies are limited to `1mb`.
-- SSLCommerz callbacks validate the transaction with the gateway validation API and check the tran id and amount before marking an order paid; credentials never reach the client.
+- SSLCommerz callbacks validate the transaction with the gateway validation API and check the tran id and amount before marking the order and payment record paid idempotently; credentials never reach the client.
+- Cancelled paid online orders enter `refund_pending`; only admins can complete the refund endpoint, and only from `refund_pending`.
 - AI routes are operator-only and rate limited (30 requests per 15 minutes per IP and route). Gemini keys stay server-side.
 - Production requires `CLIENT_URL`; `BETTER_AUTH_URL` and `CLIENT_URL` must be valid HTTP(S) URLs. Unexpected errors return generic 500 responses without stack traces.
 

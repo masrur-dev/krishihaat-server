@@ -12,11 +12,14 @@
 - `npm run dev` - start the API with `tsx watch`.
 - `npm run typecheck` - run TypeScript typecheck.
 - `npm run build` - build with `tsup`.
-- `npm test` - run the authentication, product, order and security integration test suites.
+- `npm test` - run the authentication, product, order, security, Phase 7 and Main Part integration suites.
 - `npm run test:products` - run the product marketplace integration suite.
 - `npm run test:orders` - run the pre-order and order lifecycle integration suite.
 - `npm run test:security` - run security header and auth rate limit tests.
 - `npm run test:phase7` - run Phase 7 batch, payment and AI integration tests.
+- `npm run test:main` - run Main Part payment/refund, stats, batch and pagination tests.
+- `npm run seed` - idempotently seed demo users, crops, batches, orders and payments (never deletes records).
+- `npm run migrate:collections` - copy/rename legacy `products` and `harvest_batches` into `crops` and `batches` without deleting data; pass `--cleanup-legacy` after verifying the copy.
 - `npm run test:users` - run the legacy user verification script.
 
 Run typecheck, tests and build after backend changes. Never claim a test passed
@@ -38,14 +41,16 @@ without executing it.
 - `src/config` centralizes validated environment configuration, database connection and Better Auth setup.
 - `src/modules/user` contains the user model, interface, validation, Better Auth registration hooks, profile update, admin listing and operator verification controllers.
 - `src/modules/auth` contains JWT authentication and role authorization middleware.
-- `src/modules/product` contains the harvest/product model, validation, CRUD and catalog controllers.
+- `src/modules/product` contains the crop model (collection `crops`), validation, CRUD and catalog controllers.
 - `src/modules/order` contains the pre-order model, validation, stock reservation, batch allocation, payment status, status transitions and oversight controllers.
-- `src/modules/harvest-batch` contains harvest batch model, validation, CRUD and FIFO allocation/restore services.
-- `src/modules/payment` contains SSLCommerz session/validation services and payment initiation/callback controllers.
+- `src/modules/harvest-batch` contains the batch model (collection `batches`), validation, CRUD, FIFO allocation/restore, expiry synchronization and crop stock propagation services.
+- `src/modules/payment` contains the payment record model (collection `payments`), lifecycles/refund helpers, SSLCommerz session/validation services and payment initiation/callback/admin controllers.
 - `src/modules/ai` contains Gemini advisory and product description services/controllers.
+- `src/modules/stats` contains public and admin MongoDB aggregation endpoints.
 - `src/modules/dashboard` contains protected role-based dashboard endpoints.
 - `src/middlewares` contains JSON 404/error handlers, security headers and the in-memory rate limiter.
-- `src/routes` mounts `/api/health`, `/api/users`, `/api/products` (including `/:productId/batches`), `/api/orders`, `/api/payments`, `/api/ai` and `/api/dashboard`.
+- `src/routes` mounts `/api/health`, `/api/users`, `/api/products` (including `/:productId/batches`), `/api/orders`, `/api/payments`, `/api/stats`, `/api/ai` and `/api/dashboard`.
+- Business collections are exactly `users`, `crops`, `batches`, `orders` and `payments`.
 - Better Auth routes are mounted at `/api/auth/*`.
 
 ## Authentication And Authorization
@@ -66,8 +71,10 @@ without executing it.
 - Status flow: `pending -> confirmed -> delivered`, with cancellation allowed from `pending` (buyer owner, assigned operator or admin) and from `confirmed` (admin only). Terminal statuses cannot change.
 - Buyers can only create and list their own orders; operators can only manage orders assigned to them; admins can list/filter all orders and cancel pending/confirmed orders.
 - Products with existing orders cannot be deleted; operators should mark them unavailable instead.
-- Harvest batches are created by the product owner; creating a batch increments product stock. Orders allocate active, non-expired batches FIFO and cancellation restores batch stock.
-- SSLCommerz orders start with `paymentStatus: pending`; only the buyer owner can initiate payment. Success/IPN callbacks must validate via the SSLCommerz validation API, match the transaction id and amount, and mark orders paid idempotently. COD orders use `not_required`.
+- Harvest batches are created by the product owner. Adding, expiring or deleting batches synchronizes crop stock and availability (`syncCropFromBatches`, `synchronizeBatches`); orders allocate active, non-expired batches FIFO and cancellation restores batch stock. Reserved or consumed batches cannot be deleted.
+- SSLCommerz orders start with `paymentStatus: pending`; only the buyer owner can initiate payment. Success/IPN callbacks must validate via the SSLCommerz validation API, match the transaction id and amount, and mark orders and payment records paid idempotently. COD orders use `not_required`.
+- Cancelling a paid online order sets the order and payment record to `refund_pending`; admin-only `GET /api/payments` lists payment records and `PATCH /api/payments/:id/refund` completes refunds (`refunded`). `GET /api/stats/public` is public and `GET /api/stats/admin` is admin-only; both rely on MongoDB aggregations.
+- Admin and catalog list endpoints default to 9 items per page (`page`, `limit`).
 - AI endpoints are operator-only (except none public), rate limited, and require a server-side Gemini key. Never return API keys or raw upstream errors to clients.
 - `src/app.ts` sets security headers, disables `X-Powered-By`, limits JSON/urlencoded bodies to `1mb` and rate limits `/api/auth/sign-in/*` and `/api/auth/sign-up/*` (configured by `AUTH_RATE_LIMIT_MAX` and `AUTH_RATE_LIMIT_WINDOW_MS`, default 30 per 15 minutes). The limiter is per-process; use upstream rate limiting for multi-instance deployments.
 - `src/config/index.ts` validates URL configuration and requires `CLIENT_URL` when `NODE_ENV=production`.
@@ -76,7 +83,7 @@ without executing it.
 
 - `npm test` starts the API on an available local port against the configured MongoDB database.
 - Tests create uniquely named `phase2.test.*@example.com` records and do not delete database records; cleanup must respect the project rule against deleting existing records.
-- Tests cover buyer/operator registration, validation failures, duplicate emails, privilege escalation prevention, login, sessions, JWT issuance and claims, Google OAuth authorization URL wiring, invalid tokens, role restrictions, profile updates, admin user listing/filtering, operator verification/revocation, logout and admin authorization (43 tests), plus product CRUD, validation, catalog filters and ownership security (12 tests), plus order creation, atomic stock reservation, concurrent overselling prevention, ownership access, status transitions, cancellation restores and admin oversight (13 tests), plus security headers and auth rate limiting (2 tests), plus Phase 7 harvest batches, FIFO allocation, cancellation restore, SSLCommerz payment guards and Gemini configuration guards (17 tests; 87 total).
+- Tests cover buyer/operator registration, validation failures, duplicate emails, privilege escalation prevention, login, sessions, JWT issuance and claims, Google OAuth authorization URL wiring, invalid tokens, role restrictions, profile updates, admin user listing/filtering, operator verification/revocation, logout and admin authorization (43 tests), plus product CRUD, validation, catalog filters and ownership security (12 tests), plus order creation, atomic stock reservation, concurrent overselling prevention, ownership access, status transitions, cancellation restores and admin oversight (13 tests), plus security headers and auth rate limiting (2 tests), plus Phase 7 harvest batches, FIFO allocation, cancellation restore, SSLCommerz payment guards and Gemini configuration guards (17 tests), plus Main Part stats, payments/refunds, batch propagation, deletion rules and 9-per-page pagination (10 tests; 97 total).
 
 ## Git
 
