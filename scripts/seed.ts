@@ -165,10 +165,13 @@ async function main(): Promise<void> {
 
   const cropDefinitions = [
     {
-      name: "Seed: Fresh Tomatoes",
+      name: "Rajshahi Fresh Tomatoes",
+      legacyName: "Seed: Fresh Tomatoes",
+      illustration: "tomatoes",
       category: "vegetables",
+      description: "Firm, sun-ripened tomatoes picked from a Rajshahi family farm. Ideal for bhorta, curries and salads.",
       unit: "kg",
-      price: 60,
+      price: 65,
       district: "Rajshahi",
       operator: operator._id,
       batches: [
@@ -177,19 +180,25 @@ async function main(): Promise<void> {
       ],
     },
     {
-      name: "Seed: Green Mango",
+      name: "Chapainawabganj Fazli Mango",
+      legacyName: "Seed: Green Mango",
+      illustration: "mango",
       category: "fruits",
+      description: "Fragrant Fazli mangoes from Chapainawabganj, harvested firm for a balanced sweet and tangy flavour.",
       unit: "kg",
-      price: 90,
-      district: "Rajshahi",
+      price: 120,
+      district: "Chapainawabganj",
       operator: operator._id,
       batches: [
         { code: "SEED-MANGO-1", qty: 100, harvestDays: -1, expiryDays: 10 },
       ],
     },
     {
-      name: "Seed: Miniket Rice",
+      name: "Dinajpur Miniket Rice",
+      legacyName: "Seed: Miniket Rice",
+      illustration: "rice",
       category: "grains",
+      description: "Clean, slender Miniket rice from Dinajpur fields, naturally aged for fluffy everyday meals.",
       unit: "kg",
       price: 75,
       district: "Dinajpur",
@@ -199,10 +208,13 @@ async function main(): Promise<void> {
       ],
     },
     {
-      name: "Seed: Red Lentils",
+      name: "Rajshahi Masoor Dal",
+      legacyName: "Seed: Red Lentils",
+      illustration: "lentils",
       category: "pulses",
+      description: "Sun-dried red lentils from Rajshahi, sorted for quick-cooking dal and home-style khichuri.",
       unit: "kg",
-      price: 140,
+      price: 135,
       district: "Rajshahi",
       operator: operator._id,
       batches: [
@@ -210,10 +222,13 @@ async function main(): Promise<void> {
       ],
     },
     {
-      name: "Seed: Mustard Oil",
+      name: "Rajshahi Mustard Seeds",
+      legacyName: "Seed: Mustard Oil",
+      illustration: "mustard-seeds",
       category: "oilseeds",
-      unit: "liter",
-      price: 190,
+      description: "Aromatic golden mustard seeds grown in Rajshahi, ready for fresh oil pressing or traditional seasoning.",
+      unit: "kg",
+      price: 140,
       district: "Rajshahi",
       operator: operator._id,
       batches: [
@@ -221,10 +236,13 @@ async function main(): Promise<void> {
       ],
     },
     {
-      name: "Seed: Sweet Pumpkin",
+      name: "Dinajpur Misti Kumra",
+      legacyName: "Seed: Sweet Pumpkin",
+      illustration: "pumpkin",
       category: "vegetables",
+      description: "Sweet-fleshed Dinajpur misti kumra, freshly picked and suited to bhaji, dal and family curries.",
       unit: "piece",
-      price: 40,
+      price: 45,
       district: "Dinajpur",
       operator: operatorTwo._id,
       batches: [
@@ -232,10 +250,13 @@ async function main(): Promise<void> {
       ],
     },
     {
-      name: "Seed: Green Chili",
+      name: "Rajshahi Green Chili",
+      legacyName: "Seed: Green Chili",
+      illustration: "green-chili",
       category: "spices",
+      description: "Crisp, lively green chilies from Rajshahi, harvested fresh for everyday Bangladeshi cooking.",
       unit: "kg",
-      price: 120,
+      price: 160,
       district: "Rajshahi",
       operator: operator._id,
       batches: [
@@ -243,10 +264,13 @@ async function main(): Promise<void> {
       ],
     },
     {
-      name: "Seed: Fresh Milk",
+      name: "Rajshahi Fresh Cow Milk",
+      legacyName: "Seed: Fresh Milk",
+      illustration: "milk",
       category: "dairy",
+      description: "Fresh cow milk collected daily from a Rajshahi dairy farm and chilled for local delivery.",
       unit: "liter",
-      price: 80,
+      price: 90,
       district: "Rajshahi",
       operator: operator._id,
       batches: [
@@ -254,10 +278,13 @@ async function main(): Promise<void> {
       ],
     },
     {
-      name: "Seed: Rui Fish",
+      name: "Rajshahi Pond Rui",
+      legacyName: "Seed: Rui Fish",
+      illustration: "rui-fish",
       category: "fish",
+      description: "Fresh pond-raised rui from Rajshahi, harvested to order and prepared for a classic fish curry.",
       unit: "kg",
-      price: 320,
+      price: 380,
       district: "Rajshahi",
       operator: operator._id,
       batches: [
@@ -270,47 +297,58 @@ async function main(): Promise<void> {
 
   for (const definition of cropDefinitions) {
     let crop = await Product.findOne({
-      name: definition.name,
+      name: { $in: [definition.name, definition.legacyName] },
       operator: definition.operator,
     });
 
+    const productFields = {
+      name: definition.name,
+      category: definition.category,
+      description: definition.description,
+      pricePerUnit: definition.price,
+      unit: definition.unit,
+      district: definition.district,
+      harvestDate: new Date(
+        now + definition.batches[0].harvestDays * day
+      ),
+      images: [
+        `${config.clientUrl}/illustrations/crops/${definition.illustration}.svg`,
+      ],
+    };
+
     if (!crop) {
       crop = await Product.create({
-        name: definition.name,
-        category: definition.category,
-        description: `${definition.name.replace("Seed: ", "")} from a verified local farm.`,
-        pricePerUnit: definition.price,
-        unit: definition.unit,
+        ...productFields,
         quantityAvailable: 0,
-        district: definition.district,
-        harvestDate: new Date(now - day),
-        images: [],
         isAvailable: true,
         operator: definition.operator,
       });
-
-      for (const batch of definition.batches) {
-        const exists = await HarvestBatch.exists({
-          product: crop._id,
-          batchCode: batch.code,
-        });
-
-        if (!exists) {
-          await HarvestBatch.create({
-            product: crop._id,
-            operator: definition.operator,
-            batchCode: batch.code,
-            harvestDate: new Date(now + batch.harvestDays * day),
-            expiryDate: new Date(now + batch.expiryDays * day),
-            quantity: batch.qty,
-            quantityRemaining: batch.qty,
-            status: "active",
-          });
-        }
-      }
-
-      await syncCropFromBatches(crop._id);
+    } else {
+      Object.assign(crop, productFields);
+      await crop.save();
     }
+
+    for (const batch of definition.batches) {
+      const exists = await HarvestBatch.exists({
+        product: crop._id,
+        batchCode: batch.code,
+      });
+
+      if (!exists) {
+        await HarvestBatch.create({
+          product: crop._id,
+          operator: definition.operator,
+          batchCode: batch.code,
+          harvestDate: new Date(now + batch.harvestDays * day),
+          expiryDate: new Date(now + batch.expiryDays * day),
+          quantity: batch.qty,
+          quantityRemaining: batch.qty,
+          status: "active",
+        });
+      }
+    }
+
+    await syncCropFromBatches(crop._id);
 
     crops.set(definition.name, {
       id: crop._id.toString(),
@@ -327,7 +365,7 @@ async function main(): Promise<void> {
   if (!seededOrders) {
     const orderSpecs = [
       {
-        crop: "Seed: Fresh Tomatoes",
+        crop: "Rajshahi Fresh Tomatoes",
         quantity: 10,
         status: "delivered",
         paymentMethod: "sslcommerz",
@@ -336,7 +374,7 @@ async function main(): Promise<void> {
         consume: true,
       },
       {
-        crop: "Seed: Green Mango",
+        crop: "Chapainawabganj Fazli Mango",
         quantity: 8,
         status: "confirmed",
         paymentMethod: "sslcommerz",
@@ -345,7 +383,7 @@ async function main(): Promise<void> {
         consume: true,
       },
       {
-        crop: "Seed: Miniket Rice",
+        crop: "Dinajpur Miniket Rice",
         quantity: 25,
         status: "delivered",
         paymentMethod: "cash_on_delivery",
@@ -354,7 +392,7 @@ async function main(): Promise<void> {
         consume: true,
       },
       {
-        crop: "Seed: Red Lentils",
+        crop: "Rajshahi Masoor Dal",
         quantity: 6,
         status: "pending",
         paymentMethod: "sslcommerz",
@@ -363,7 +401,7 @@ async function main(): Promise<void> {
         consume: false,
       },
       {
-        crop: "Seed: Mustard Oil",
+        crop: "Rajshahi Mustard Seeds",
         quantity: 4,
         status: "cancelled",
         paymentMethod: "sslcommerz",
@@ -372,7 +410,7 @@ async function main(): Promise<void> {
         consume: false,
       },
       {
-        crop: "Seed: Sweet Pumpkin",
+        crop: "Dinajpur Misti Kumra",
         quantity: 12,
         status: "pending",
         paymentMethod: "cash_on_delivery",

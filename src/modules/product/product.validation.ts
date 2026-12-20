@@ -99,6 +99,7 @@ export const productListQuerySchema = z.object({
     .enum(["true", "false", "all"])
     .default("true"),
   search: z.string().trim().max(100).optional(),
+  excludeAutomatedTests: z.enum(["true", "false"]).default("false"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce
     .number()

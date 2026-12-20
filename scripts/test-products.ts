@@ -490,6 +490,12 @@ async function main(): Promise<void> {
         (product) => product.id === productAId
       )
     );
+    const publicMarketplaceList = await request(
+      `/api/products?search=${encodeURIComponent(suffix)}&excludeAutomatedTests=true`
+    );
+    assert.equal(publicMarketplaceList.status, 200);
+    assert.equal(productList(publicMarketplaceList).length, 0);
+    pass("public marketplace can exclude automated test operator listings");
     assert.equal(
       filteredProducts.some(
         (product) => product.id === productBId
@@ -522,6 +528,14 @@ async function main(): Promise<void> {
 
     assert.equal(detailResponse.status, 200);
     assert.equal(detailProduct.id, productAId);
+    assert.equal(
+      (
+        await request(
+          `/api/products/${productAId}?excludeAutomatedTests=true`
+        )
+      ).status,
+      404
+    );
     assert.equal(detailOperator.id, operatorOneId);
     assert.equal(detailOperator.name, "Product Operator One");
     assert.equal(

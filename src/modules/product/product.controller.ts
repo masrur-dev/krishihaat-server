@@ -3,6 +3,7 @@ import { isValidObjectId } from "mongoose";
 
 import type { IProduct } from "./product.interface";
 import { Product } from "./product.model";
+import { User } from "../user/user.model";
 import { Order } from "../order/order.model";
 import {
   createProductSchema,
@@ -15,6 +16,7 @@ interface PopulatedOperator {
   name?: string;
   farmName?: string | null;
   district?: string | null;
+  email?: string;
 }
 
 interface ProductSource extends Omit<IProduct, "operator"> {
@@ -62,10 +64,27 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-async function findPublicProduct(id: string) {
-  return Product.findById(id)
-    .populate("operator", OPERATOR_FIELDS)
+async function findPublicProduct(
+  id: string,
+  excludeAutomatedTests = false
+) {
+  const product = await Product.findById(id)
+    .populate(
+      "operator",
+      excludeAutomatedTests ? `${OPERATOR_FIELDS} email` : OPERATOR_FIELDS
+    )
     .lean();
+  const operator = product?.operator as PopulatedOperator | null;
+
+  if (
+    excludeAutomatedTests &&
+    operator?.email &&
+    /^(?:phase\d+|main|profile)\.test\./i.test(operator.email)
+  ) {
+    return null;
+  }
+
+  return product;
 }
 
 export const listProducts = async (
@@ -87,6 +106,7 @@ export const listProducts = async (
     category,
     available,
     search,
+    excludeAutomatedTests,
     page,
     limit,
   } = parsed.data;
@@ -107,6 +127,16 @@ export const listProducts = async (
 
   if (district) filter.district = district;
   if (category) filter.category = category;
+
+  if (excludeAutomatedTests === "true") {
+    const automatedOperators = await User.find({
+      role: "operator",
+      email: /^(?:phase\d+|main|profile)\.test\./i,
+    }).distinct("_id");
+    if (automatedOperators.length > 0) {
+      filter.operator = { $nin: automatedOperators };
+    }
+  }
 
   if (search) {
     const regex = new RegExp(escapeRegExp(search), "i");
@@ -181,7 +211,10 @@ export const getProductById = async (
     return;
   }
 
-  const product = await findPublicProduct(productId);
+  const product = await findPublicProduct(
+    productId,
+    req.query.excludeAutomatedTests === "true"
+  );
 
   if (!product) {
     res.status(404).json({
