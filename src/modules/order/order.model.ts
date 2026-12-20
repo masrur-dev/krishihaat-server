@@ -3,7 +3,24 @@ import type { IOrder } from "./order.interface";
 import {
   ORDER_STATUSES,
   PAYMENT_METHODS,
+  PAYMENT_STATUSES,
 } from "../../constants/orders";
+
+const orderBatchAllocationSchema = new Schema(
+  {
+    batch: {
+      type: Schema.Types.ObjectId,
+      ref: "HarvestBatch",
+      required: true,
+    },
+    quantity: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+  },
+  { _id: false }
+);
 
 const orderSchema = new Schema<IOrder>(
   {
@@ -62,6 +79,31 @@ const orderSchema = new Schema<IOrder>(
       type: String,
       enum: PAYMENT_METHODS,
       default: "cash_on_delivery",
+    },
+
+    paymentStatus: {
+      type: String,
+      enum: PAYMENT_STATUSES,
+      default: "not_required",
+    },
+
+    paymentTransactionId: {
+      type: String,
+      trim: true,
+    },
+
+    paymentReference: {
+      type: String,
+      trim: true,
+    },
+
+    paidAt: {
+      type: Date,
+    },
+
+    batchAllocations: {
+      type: [orderBatchAllocationSchema],
+      default: [],
     },
 
     status: {

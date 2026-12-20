@@ -12,6 +12,7 @@ import {
   listProducts,
   updateProduct,
 } from "./product.controller";
+import harvestBatchRoutes from "../harvest-batch/harvest-batch.routes";
 
 const router = Router();
 
@@ -22,6 +23,7 @@ router.get(
   authorize("operator"),
   listMyProducts
 );
+router.use("/:productId/batches", harvestBatchRoutes);
 router.get("/:id", getProductById);
 router.post(
   "/",

@@ -1,7 +1,9 @@
 import { Router } from "express";
 
+import aiRoutes from "../modules/ai/ai.routes";
 import dashboardRoutes from "../modules/dashboard/dashboard.routes";
 import orderRoutes from "../modules/order/order.routes";
+import paymentRoutes from "../modules/payment/payment.routes";
 import productRoutes from "../modules/product/product.routes";
 import userRoutes from "../modules/user/user.routes";
 
@@ -17,6 +19,8 @@ router.get("/health", (_req, res) => {
 router.use("/users", userRoutes);
 router.use("/products", productRoutes);
 router.use("/orders", orderRoutes);
+router.use("/payments", paymentRoutes);
+router.use("/ai", aiRoutes);
 router.use("/dashboard", dashboardRoutes);
 
 export default router;

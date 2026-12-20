@@ -19,6 +19,27 @@ function parsePositiveInteger(
   return value;
 }
 
+function parseBoolean(
+  name: string,
+  fallback: boolean
+): boolean {
+  const rawValue = process.env[name]?.trim().toLowerCase();
+
+  if (!rawValue) {
+    return fallback;
+  }
+
+  if (["1", "true", "yes", "on"].includes(rawValue)) {
+    return true;
+  }
+
+  if (["0", "false", "no", "off"].includes(rawValue)) {
+    return false;
+  }
+
+  throw new Error(`Invalid ${name} configuration`);
+}
+
 function assertHttpUrl(name: string, value: string): void {
   try {
     const parsed = new URL(value);
@@ -82,6 +103,23 @@ const googleAuthEnabled = Boolean(
   googleClientId && googleClientSecret
 );
 
+const sslcommerzStoreId =
+  process.env.SSLCOMMERZ_STORE_ID?.trim();
+const sslcommerzStorePassword =
+  process.env.SSLCOMMERZ_STORE_PASSWORD?.trim();
+const sslcommerzSandbox = parseBoolean(
+  "SSLCOMMERZ_SANDBOX",
+  true
+);
+const sslcommerzEnabled = Boolean(
+  sslcommerzStoreId && sslcommerzStorePassword
+);
+
+const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
+const geminiModel =
+  process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+const geminiEnabled = Boolean(geminiApiKey);
+
 const config = {
   nodeEnv,
   port,
@@ -94,6 +132,13 @@ const config = {
   googleClientId,
   googleClientSecret,
   googleAuthEnabled,
+  sslcommerzStoreId,
+  sslcommerzStorePassword,
+  sslcommerzSandbox,
+  sslcommerzEnabled,
+  geminiApiKey,
+  geminiModel,
+  geminiEnabled,
   authRateLimitMax,
   authRateLimitWindowMs,
 };

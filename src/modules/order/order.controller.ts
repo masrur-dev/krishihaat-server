@@ -3,7 +3,10 @@ import { isValidObjectId } from "mongoose";
 
 import type { TUserRole } from "../user/user.interface";
 import type { TOrderStatus } from "../../constants/orders";
-import type { IOrder } from "./order.interface";
+import type {
+  IOrder,
+  IOrderBatchAllocation,
+} from "./order.interface";
 import { Order } from "./order.model";
 import {
   adminOrderListQuerySchema,
@@ -11,6 +14,10 @@ import {
   updateOrderStatusSchema,
 } from "./order.validation";
 import { Product } from "../product/product.model";
+import {
+  allocateHarvestBatches,
+  restoreBatchAllocations,
+} from "../harvest-batch/harvest-batch.service";
 
 const PRODUCT_FIELDS =
   "name category unit images district isAvailable quantityAvailable";
@@ -52,6 +59,8 @@ function toPublicOrder(order: OrderSource) {
     buyerNote: order.buyerNote,
     deliveryAddress: order.deliveryAddress,
     paymentMethod: order.paymentMethod,
+    paymentStatus: order.paymentStatus,
+    paidAt: order.paidAt ?? null,
     status: order.status,
     product: order.product
       ? {
@@ -257,7 +266,42 @@ export const createOrder = async (
   const totalPrice =
     Math.round(unitPrice * quantity * 100) / 100;
 
+  let batchAllocations: IOrderBatchAllocation[] = [];
+
   try {
+    const allocation = await allocateHarvestBatches(
+      reservedProduct._id,
+      quantity
+    );
+
+    if (allocation.status === "insufficient") {
+      await Product.updateOne(
+        { _id: reservedProduct._id },
+        { $inc: { quantityAvailable: quantity } }
+      );
+      res.status(400).json({
+        success: false,
+        message:
+          "Insufficient active harvest batch stock available",
+      });
+      return;
+    }
+
+    if (allocation.status === "conflict") {
+      await Product.updateOne(
+        { _id: reservedProduct._id },
+        { $inc: { quantityAvailable: quantity } }
+      );
+      res.status(409).json({
+        success: false,
+        message:
+          "Harvest batch stock changed; please retry",
+      });
+      return;
+    }
+
+    batchAllocations = allocation.allocations;
+
     const order = await Order.create({
       product: reservedProduct._id,
       buyer: req.user.id,
@@ -268,6 +312,11 @@ export const createOrder = async (
       buyerNote: buyerNote ?? "",
       deliveryAddress,
       paymentMethod,
+      paymentStatus:
+        paymentMethod === "sslcommerz"
+          ? "pending"
+          : "not_required",
+      batchAllocations,
       status: "pending",
     });
 
@@ -283,6 +332,10 @@ export const createOrder = async (
       ),
     });
   } catch (error) {
+    if (batchAllocations.length > 0) {
+      await restoreBatchAllocations(batchAllocations);
+    }
+
     await Product.updateOne(
       { _id: reservedProduct._id },
       { $inc: { quantityAvailable: quantity } }
@@ -531,6 +584,9 @@ export const updateOrderStatus = async (
       await Product.updateOne(
         { _id: order.product },
         { $inc: { quantityAvailable: order.quantity } }
+      );
+      await restoreBatchAllocations(
+        order.batchAllocations ?? []
       );
     } catch (error) {
       await Order.updateOne(
