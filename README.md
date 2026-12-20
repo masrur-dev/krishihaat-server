@@ -16,6 +16,8 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - Security headers, 1 MB body limits, auth endpoint rate limiting and production environment validation.
 - Five business collections (`users`, `crops`, `batches`, `orders`, `payments`), validated SSLCommerz payment records with `refund_pending`/`refunded` workflow and admin payment listing/refund endpoints.
 - Batch expiry propagation to crop stock/availability and MongoDB aggregation statistics for public and admin dashboards.
+- Optional profile photo hosting via paired Cloudinary unsigned-upload settings, validated JPEG/PNG/WebP uploads (max 3 MB) and stored assistant identity preferences.
+- Personalized floating AI assistant endpoint using the selected identity and live available crop data for authenticated users.
 - Seed and legacy collection migration scripts (`npm run seed`, `npm run migrate:collections`).
 
 ## Getting Started
@@ -35,9 +37,12 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
    MONGODB_URI=mongodb+srv://...
    BETTER_AUTH_SECRET=...
    BETTER_AUTH_URL=http://localhost:5000
+   TRUSTED_ORIGINS=
    ```
 
-3. Optional Google OAuth variables:
+   `TRUSTED_ORIGINS` is an optional comma-separated list of additional browser origins trusted by Better Auth and CORS; `CLIENT_URL` and `BETTER_AUTH_URL` origins are always included after trailing-slash normalization.
+
+3. Optional integration variables:
 
    ```env
    GOOGLE_CLIENT_ID=
@@ -47,15 +52,21 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
    SSLCOMMERZ_SANDBOX=true
    GEMINI_API_KEY=
    GEMINI_MODEL=gemini-2.0-flash
+   CLOUDINARY_CLOUD_NAME=
+   CLOUDINARY_UPLOAD_PRESET=
    AUTH_RATE_LIMIT_MAX=30
    AUTH_RATE_LIMIT_WINDOW_MS=900000
    ```
 
-   Add `${BETTER_AUTH_URL}/api/auth/callback/google` as an authorized redirect URI in Google Cloud Console.
+   Google credentials must be set as a pair; register `${BETTER_AUTH_URL}/api/auth/callback/google` as the authorized redirect URI in Google Cloud Console.
 
    `AUTH_RATE_LIMIT_MAX` and `AUTH_RATE_LIMIT_WINDOW_MS` configure the in-memory sign-in/sign-up rate limit (default 30 requests per 15 minutes per IP and route).
 
-   SSLCommerz payments stay disabled until both store variables are set; keep `SSLCOMMERZ_SANDBOX=true` for sandbox testing. Gemini endpoints return `503` until `GEMINI_API_KEY` is set. Credentials are only read server-side.
+   SSLCommerz store id and password must be set as a pair; keep `SSLCOMMERZ_SANDBOX=true` for sandbox testing. Callbacks use `${BETTER_AUTH_URL}/api/payments/sslcommerz/{success,fail,cancel,ipn}` and return buyers to `${CLIENT_URL}/dashboard/buyer`. Gemini endpoints return `503` until `GEMINI_API_KEY` is set. Credentials are only read server-side.
+
+   Cloudinary cloud name and unsigned upload preset must be set as a pair; profile photo uploads return `503` until both are set. Configure the preset as unsigned for folder `krishihaat/profile-photos`. Registration can upload an optional photo first via `POST /api/users/avatar` and pass the returned HTTPS URL as `image`; profile updates accept approved `/avatars/*.svg` presets or HTTPS URLs.
+
+   In production, `CLIENT_URL` is required, non-localhost URLs (`CLIENT_URL`, `BETTER_AUTH_URL`, `TRUSTED_ORIGINS`) must use HTTPS, JWT issuer is `BETTER_AUTH_URL` and JWT audience is `CLIENT_URL`. Use HTTPS callback URLs above when registering Google OAuth and SSLCommerz.
 
 4. Start the development server:
 
@@ -69,7 +80,9 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `npm run build` - build with `tsup`.
 - `npm run start` - start the production build.
 - `npm run typecheck` - run TypeScript typecheck.
-- `npm test` - run the authentication, product, order, security and Phase 7 integration tests.
+- `npm test` - run the configuration, authentication, product, order, security, Phase 7, profile/assistant and Main Part integration tests.
+- `npm run test:config` - run production configuration, CORS, trusted-origin and callback URL tests without live credentials.
+- `npm run test:profile` - run profile photo, assistant preference and assistant context/guard tests.
 - `npm run test:products` - run the product marketplace tests.
 - `npm run test:orders` - run the pre-order and order lifecycle tests.
 - `npm run test:security` - run security header and auth rate limit tests.
@@ -83,8 +96,9 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 
 - `GET /api/health` - health check.
 - `/api/auth/*` - Better Auth authentication, JWT token (`/api/auth/token`) and JWKS (`/api/auth/jwks`).
-- `GET /api/users/me` - authenticated user profile (Bearer JWT).
-- `PATCH /api/users/me` - update own profile fields; rejects `role` and `isVerified` injection.
+- `GET /api/users/me` - authenticated user profile, including `image` and `assistantPreference` (Bearer JWT).
+- `PATCH /api/users/me` - update own profile fields including `image` (HTTPS URL, approved `/avatars/*.svg` preset or `null`) and `assistantPreference` (`krishi_bhai`, `krishi_apu` or `krishi_bot`); rejects `role` and `isVerified` injection.
+- `POST /api/users/avatar` - public raw image upload (`Content-Type: image/jpeg|image/png|image/webp`, max 3 MB) returning a Cloudinary secure URL; rate limited to 20 requests per 15 minutes per IP and returns `503` when hosting is unconfigured.
 - `GET /api/users` - admin-only user listing with `role`, `verified`, `search`, `page` and `limit` filters.
 - `PATCH /api/users/:id/verify` - admin-only operator verification toggle (`{ "isVerified": true | false }`).
 - `GET /api/products` - public crop catalog with `district`, `category`, `available`, `search`, `page` and `limit` filters (default `limit=9`).
@@ -108,6 +122,7 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `GET /api/stats/public` - public aggregation stats (crops, available crops, verified farmers, districts, categories).
 - `GET /api/stats/admin` - admin-only MongoDB aggregation stats (users by role, crops by category/district, orders by status, monthly revenue, top crops, batches by status, payments by status).
 - `POST /api/payments/sslcommerz/{success,fail,cancel,ipn}` - SSLCommerz callbacks validated server-side.
+- `POST /api/ai/assistant` - authenticated, rate-limited floating assistant reply (`message`, `identity`, optional `history`) using live available crop data and the selected identity; returns `503` when `GEMINI_API_KEY` is absent.
 - `POST /api/ai/advisory` - operator-only Gemini harvest advisory.
 - `POST /api/ai/product-description` - operator-only Gemini product description generator.
 - `GET /api/dashboard/buyer` - buyer-only route (`user` role).
@@ -121,7 +136,9 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - JSON and URL-encoded request bodies are limited to `1mb`.
 - SSLCommerz callbacks validate the transaction with the gateway validation API and check the tran id and amount before marking the order and payment record paid idempotently; credentials never reach the client.
 - Cancelled paid online orders enter `refund_pending`; only admins can complete the refund endpoint, and only from `refund_pending`.
-- AI routes are operator-only and rate limited (30 requests per 15 minutes per IP and route). Gemini keys stay server-side.
+- AI advisory/description routes are operator-only, the floating assistant route requires any authenticated user, and all AI routes are rate limited (30 requests per 15 minutes per IP and route). Gemini keys stay server-side.
+- Profile photo uploads validate magic bytes against JPEG/PNG/WebP, enforce the 3 MB limit, verify the returned HTTPS Cloudinary URL and treat upload inputs as untrusted. The assistant receives only live harvest data, never profile photos; no gender or personal traits are inferred from photos or names.
+- Public registration accepts optional `image` and `assistantPreference` without ever granting `admin` or verified status; server hooks force `role` to buyer/operator and `isVerified` to `false`.
 - Production requires `CLIENT_URL`; `BETTER_AUTH_URL` and `CLIENT_URL` must be valid HTTP(S) URLs. Unexpected errors return generic 500 responses without stack traces.
 
 ## Production Deployment
