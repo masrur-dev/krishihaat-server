@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { randomBytes } from "node:crypto";
 import { isValidObjectId } from "mongoose";
 import type { Types } from "mongoose";
 import { z } from "zod";
@@ -83,12 +84,15 @@ function redirectToClient(
 
 async function ensureOrderPaid(
   orderId: string,
+  tranId: string,
   reference: string,
   paidAt: Date
-): Promise<void> {
-  await Order.updateOne(
+): Promise<boolean> {
+  const result = await Order.updateOne(
     {
       _id: orderId,
+      paymentTransactionId: tranId,
+      status: { $ne: "cancelled" },
       paymentStatus: { $in: ["pending", "failed"] },
     },
     {
@@ -99,74 +103,74 @@ async function ensureOrderPaid(
       },
     }
   );
+  if (result.modifiedCount > 0) return true;
+  return Boolean(
+    await Order.exists({
+      _id: orderId,
+      paymentTransactionId: tranId,
+      status: { $ne: "cancelled" },
+      paymentStatus: "paid",
+    })
+  );
 }
 
 async function markOrderPaid(
   order: PopulatedOrder,
   reference: string,
   tranId: string
-): Promise<void> {
+): Promise<boolean> {
   const now = new Date();
   const existing = await Payment.findOne({
     order: order._id,
+    transactionId: tranId,
   });
 
-  if (existing) {
-    if (refundableStatuses.includes(existing.status)) {
-      if (existing.status === "paid") {
-        await ensureOrderPaid(
-          order._id.toString(),
-          reference,
-          existing.paidAt ?? now
-        );
-      }
-      return;
-    }
+  if (!existing) return false;
 
-    const updated = await Payment.findOneAndUpdate(
-      {
-        _id: existing._id,
-        status: { $in: ["pending", "failed"] },
-      },
-      {
-        $set: {
-          status: "paid",
-          gatewayReference: reference,
-          transactionId: tranId,
-          paidAt: now,
-        },
-        $unset: { failureReason: 1 },
-      },
-      { returnDocument: "after" }
-    );
-
-    if (!updated) {
-      return;
+  if (refundableStatuses.includes(existing.status)) {
+    if (existing.status === "paid") {
+      return ensureOrderPaid(
+        order._id.toString(),
+        tranId,
+        reference,
+        existing.paidAt ?? now
+      );
     }
-  } else {
-    await Payment.create({
-      order: order._id,
-      buyer: order.buyer?._id,
-      operator: order.operator?._id,
-      amount: order.totalPrice,
-      currency: "BDT",
-      method: "sslcommerz",
-      status: "paid",
-      transactionId: tranId,
-      gatewayReference: reference,
-      paidAt: now,
-    });
+    return false;
   }
 
-  await ensureOrderPaid(
+  const orderUpdated = await ensureOrderPaid(
     order._id.toString(),
+    tranId,
     reference,
     now
   );
+  if (!orderUpdated) return false;
+
+  const updated = await Payment.findOneAndUpdate(
+    {
+      _id: existing._id,
+      transactionId: tranId,
+      status: { $in: ["pending", "failed"] },
+    },
+    {
+      $set: {
+        status: "paid",
+        gatewayReference: reference,
+        transactionId: tranId,
+        paidAt: now,
+      },
+      $unset: { failureReason: 1 },
+    },
+    { returnDocument: "after" }
+  );
+
+  return Boolean(updated);
 }
 
 async function markOrderFailed(
   orderId: string,
+  tranId: string,
   status: "failed" | "cancelled",
   reason?: string
 ): Promise<void> {
@@ -181,6 +185,7 @@ async function markOrderFailed(
   await Payment.updateOne(
     {
       order: orderId,
+      transactionId: tranId,
       status: { $in: ["pending", "failed"] },
     },
     { $set: paymentUpdate }
@@ -190,6 +195,7 @@ async function markOrderFailed(
     await Order.updateOne(
       {
         _id: orderId,
+        paymentTransactionId: tranId,
         paymentStatus: "pending",
       },
       { $set: { paymentStatus: "failed" } }
@@ -236,12 +242,16 @@ async function verifyCallback(req: Request): Promise<{
   const validation = await validateSslcommerzPayment(valId);
   const validatedTranId = validation.tranId ?? tranId;
   const validatedAmount = validation.amount;
+  const amountMatches =
+    Number.isFinite(validatedAmount) &&
+    Math.round((validatedAmount as number) * 100) ===
+      Math.round(order.totalPrice * 100);
   const valid =
     validation.valid &&
     validatedTranId === tranId &&
     order.status !== "cancelled" &&
-    Number.isFinite(validatedAmount) &&
-    (validatedAmount as number) + 0.01 >= order.totalPrice;
+    validation.currency === "BDT" &&
+    amountMatches;
 
   return { order, valid, reference: valId, tranId };
 }
@@ -405,20 +415,47 @@ export const initiateSslcommerzPayment = async (
     return;
   }
 
-  const tranId = `${order._id.toString()}-${Date.now()}`;
+  // SSLCommerz accepts transaction IDs of at most 30 characters.
+  const tranId = randomBytes(15).toString("hex");
+  const priorPayment = await Payment.findOne({ order: order._id })
+    .select("status")
+    .lean();
 
-  await Order.updateOne(
+  if (priorPayment && refundableStatuses.includes(priorPayment.status)) {
+    res.status(409).json({
+      success: false,
+      message: "A payment already exists for this order",
+    });
+    return;
+  }
+
+  const claimedOrder = await Order.findOneAndUpdate(
     {
       _id: order._id,
-      paymentStatus: { $in: ["pending", "failed"] },
+      $or: [
+        { paymentStatus: "failed" },
+        {
+          paymentStatus: "pending",
+          paymentTransactionId: { $in: [null, ""] },
+        },
+      ],
     },
     {
       $set: {
         paymentTransactionId: tranId,
         paymentStatus: "pending",
       },
-    }
+    },
+    { returnDocument: "after" }
   );
+
+  if (!claimedOrder) {
+    res.status(409).json({
+      success: false,
+      message: "A payment is already in progress for this order",
+    });
+    return;
+  }
 
   await Payment.findOneAndUpdate(
     { order: order._id },
@@ -454,6 +491,12 @@ export const initiateSslcommerzPayment = async (
   });
 
   if (!session.ok || !session.gatewayUrl) {
+    await markOrderFailed(
+      order._id.toString(),
+      tranId,
+      "failed",
+      session.failedReason ?? "Unable to start SSLCommerz payment"
+    );
     res.status(502).json({
       success: false,
       message:
@@ -489,7 +532,11 @@ export const sslcommerzSuccess = async (
     return;
   }
 
-  await markOrderPaid(order, reference, tranId);
+  const markedPaid = await markOrderPaid(order, reference, tranId);
+  if (!markedPaid) {
+    redirectToClient(res, "failed", order._id.toString());
+    return;
+  }
   redirectToClient(res, "success", order._id.toString());
 };
 
@@ -512,6 +559,7 @@ export const sslcommerzFail = async (
       orderId = order._id.toString();
       await markOrderFailed(
         orderId,
+        tranId,
         "failed",
         "Gateway reported failure"
       );
@@ -542,7 +590,7 @@ export const sslcommerzCancel = async (
 
     if (order) {
       orderId = order._id.toString();
-      await markOrderFailed(orderId, "cancelled");
+      await markOrderFailed(orderId, tranId, "cancelled");
     }
   }
 
@@ -565,8 +613,8 @@ export const sslcommerzIpn = async (
     return;
   }
 
-  await markOrderPaid(order, reference, tranId);
-  res.status(200).json({ success: true });
+  const markedPaid = await markOrderPaid(order, reference, tranId);
+  res.status(markedPaid ? 200 : 409).json({ success: markedPaid });
 };
 
 export const listPaymentsAdmin = async (

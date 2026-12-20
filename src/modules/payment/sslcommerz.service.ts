@@ -120,6 +120,7 @@ export async function createSslcommerzSession(
 export interface ValidateSslcommerzResult {
   valid: boolean;
   amount?: number;
+  currency?: string;
   tranId?: string;
   status?: string;
 }
@@ -163,6 +164,10 @@ export async function validateSslcommerzPayment(
       amount:
         data.amount !== undefined
           ? Number(data.amount)
+          : undefined,
+      currency:
+        typeof data.currency === "string"
+          ? data.currency
           : undefined,
       tranId:
         typeof data.tran_id === "string"

@@ -36,8 +36,8 @@ const baseUrl = `http://localhost:${port}`;
 process.env.PORT = String(port);
 process.env.BETTER_AUTH_URL = baseUrl;
 process.env.CLIENT_URL = "http://localhost:3000";
-process.env.SSLCOMMERZ_STORE_ID = "";
-process.env.SSLCOMMERZ_STORE_PASSWORD = "";
+process.env.SSLCOMMERZ_STORE_ID = "sandbox-test-store";
+process.env.SSLCOMMERZ_STORE_PASSWORD = "sandbox-test-password";
 process.env.SSLCOMMERZ_SANDBOX = "true";
 process.env.GEMINI_API_KEY = "";
 
@@ -53,6 +53,46 @@ const { Product } = await import(
 const { HarvestBatch } = await import(
   "../src/modules/harvest-batch/harvest-batch.model"
 );
+const { Order } = await import("../src/modules/order/order.model");
+const { Payment } = await import("../src/modules/payment/payment.model");
+
+const realFetch = globalThis.fetch.bind(globalThis);
+const sandboxTransactions = new Map<string, number>();
+const sandboxValidations = new Map<
+  string,
+  { status: string; amount: number; currency: string; tran_id: string }
+>();
+globalThis.fetch = async (input, init) => {
+  const url = new URL(
+    typeof input === "string"
+      ? input
+      : input instanceof URL
+        ? input.href
+        : input.url
+  );
+  if (url.hostname !== "sandbox.sslcommerz.com") {
+    return realFetch(input, init);
+  }
+
+  if (url.pathname.endsWith("/gwprocess/v4/api.php")) {
+    const body = new URLSearchParams(String(init?.body ?? ""));
+    const tranId = body.get("tran_id") ?? "";
+    sandboxTransactions.set(
+      tranId,
+      Number(body.get("total_amount"))
+    );
+    return new Response(JSON.stringify({
+      status: "SUCCESS",
+      GatewayPageURL: `https://sandbox.sslcommerz.com/gwprocess/v4/${tranId}`,
+    }), { status: 200 });
+  }
+
+  const valId = url.searchParams.get("val_id") ?? "";
+  const validation = sandboxValidations.get(valId);
+  return new Response(JSON.stringify(validation ?? {
+    status: "INVALID_TRANSACTION",
+  }), { status: 200 });
+};
 
 const PASSWORD = "Password1";
 const suffix = `${Date.now()}.${Math.random()
@@ -71,12 +111,14 @@ interface RequestOptions {
   method?: string;
   body?: unknown;
   token?: string;
+  redirect?: RequestRedirect;
 }
 
 interface ApiResponse {
   status: number;
   body: Record<string, unknown>;
   text: string;
+  location: string | null;
 }
 
 async function request(
@@ -98,6 +140,7 @@ async function request(
   const response = await fetch(`${baseUrl}${path}`, {
     method: options.method ?? "GET",
     headers,
+    redirect: options.redirect,
     body:
       options.body !== undefined
         ? JSON.stringify(options.body)
@@ -117,7 +160,12 @@ async function request(
     body = { raw: text };
   }
 
-  return { status: response.status, body, text };
+  return {
+    status: response.status,
+    body,
+    text,
+    location: response.headers.get("location"),
+  };
 }
 
 function mergeCookies(setCookies: string[]): string {
@@ -487,8 +535,67 @@ async function main(): Promise<void> {
         body: { orderId: sslOrderId },
       }
     );
-    assert.equal(initiateResponse.status, 503);
-    pass("payment initiation requires server credentials");
+    assert.equal(initiateResponse.status, 200);
+    const paymentSession = initiateResponse.body.data as Record<
+      string,
+      unknown
+    >;
+    const gatewayUrl = new URL(String(paymentSession.gatewayUrl));
+    assert.equal(gatewayUrl.hostname, "sandbox.sslcommerz.com");
+    const sslTranId = String(paymentSession.transactionId);
+    assert.equal(sslTranId.length, 30);
+    assert.equal(sandboxTransactions.has(sslTranId), true);
+    const pendingPayment = await Payment.findOne({
+      order: sslOrderId,
+    }).lean();
+    assert.equal(pendingPayment?.status, "pending");
+    pass("sandbox payment session is created with a valid transaction ID and payment history");
+
+    const duplicateInitiate = await request(
+      "/api/payments/sslcommerz/initiate",
+      {
+        method: "POST",
+        token: buyerToken,
+        body: { orderId: sslOrderId },
+      }
+    );
+    assert.equal(duplicateInitiate.status, 409);
+    pass("duplicate payment initiation is rejected");
+
+    const stockBeforeSuccess = await stockOf(productId);
+    sandboxValidations.set("phase7-valid-success", {
+      status: "VALID",
+      amount: Number(sandboxTransactions.get(sslTranId)),
+      currency: "BDT",
+      tran_id: sslTranId,
+    });
+    const successCallback = await request(
+      "/api/payments/sslcommerz/success",
+      {
+        method: "POST",
+        redirect: "manual",
+        body: { val_id: "phase7-valid-success", tran_id: sslTranId },
+      }
+    );
+    assert.equal(successCallback.status, 302);
+    assert.match(successCallback.location ?? "", /payment=success/);
+    const paidOrder = await Order.findById(sslOrderId).lean();
+    const paidPayment = await Payment.findOne({ order: sslOrderId }).lean();
+    assert.equal(paidOrder?.paymentStatus, "paid");
+    assert.equal(paidPayment?.status, "paid");
+    assert.equal(await stockOf(productId), stockBeforeSuccess);
+    pass("validated sandbox success updates order and payment without changing reserved stock");
+
+    const replayCallback = await request(
+      "/api/payments/sslcommerz/ipn",
+      {
+        method: "POST",
+        body: { val_id: "phase7-valid-success", tran_id: sslTranId },
+      }
+    );
+    assert.equal(replayCallback.status, 200);
+    assert.equal((await Payment.findOne({ order: sslOrderId }).lean())?.status, "paid");
+    pass("duplicate validated success callback is idempotent");
 
     const statusResponse = await request(
       "/api/payments/sslcommerz/status"
@@ -497,9 +604,125 @@ async function main(): Promise<void> {
     assert.equal(
       (statusResponse.body.data as { enabled: boolean })
         .enabled,
-      false
+      true
     );
-    pass("payment status reports disabled without credentials");
+    pass("sandbox payment status reports configured credentials");
+
+    const failedOrderResponse = await request("/api/orders", {
+      method: "POST",
+      token: buyerToken,
+      body: {
+        productId,
+        quantity: 1,
+        deliveryAddress: "House 8, Road 2, Rajshahi",
+        paymentMethod: "sslcommerz",
+      },
+    });
+    assert.equal(failedOrderResponse.status, 201);
+    const failedOrderId = String(
+      (failedOrderResponse.body.data as Record<string, unknown>).id
+    );
+    const failedInitiation = await request(
+      "/api/payments/sslcommerz/initiate",
+      { method: "POST", token: buyerToken, body: { orderId: failedOrderId } }
+    );
+    assert.equal(failedInitiation.status, 200);
+    const failedTranId = String(
+      (failedInitiation.body.data as Record<string, unknown>).transactionId
+    );
+    const failCallback = await request(
+      "/api/payments/sslcommerz/fail",
+      { method: "POST", redirect: "manual", body: { tran_id: failedTranId } }
+    );
+    assert.match(failCallback.location ?? "", /payment=failed/);
+    assert.equal((await Order.findById(failedOrderId).lean())?.paymentStatus, "failed");
+    assert.equal((await Payment.findOne({ order: failedOrderId }).lean())?.status, "failed");
+    const retryInitiation = await request(
+      "/api/payments/sslcommerz/initiate",
+      { method: "POST", token: buyerToken, body: { orderId: failedOrderId } }
+    );
+    assert.equal(retryInitiation.status, 200);
+    assert.notEqual(
+      (retryInitiation.body.data as Record<string, unknown>).transactionId,
+      failedTranId
+    );
+    sandboxValidations.set("phase7-stale-success", {
+      status: "VALID",
+      amount: Number(sandboxTransactions.get(failedTranId)),
+      currency: "BDT",
+      tran_id: failedTranId,
+    });
+    const staleSuccess = await request(
+      "/api/payments/sslcommerz/success",
+      {
+        method: "POST",
+        redirect: "manual",
+        body: { val_id: "phase7-stale-success", tran_id: failedTranId },
+      }
+    );
+    assert.match(staleSuccess.location ?? "", /payment=failed/);
+    assert.equal((await Order.findById(failedOrderId).lean())?.paymentStatus, "pending");
+    assert.equal((await Payment.findOne({ order: failedOrderId }).lean())?.status, "pending");
+    pass("sandbox failure records history and allows a fresh retry transaction");
+
+    const cancelGatewayOrder = await request("/api/orders", {
+      method: "POST",
+      token: buyerToken,
+      body: {
+        productId,
+        quantity: 1,
+        deliveryAddress: "House 9, Road 2, Rajshahi",
+        paymentMethod: "sslcommerz",
+      },
+    });
+    assert.equal(cancelGatewayOrder.status, 201);
+    const cancelGatewayOrderId = String(
+      (cancelGatewayOrder.body.data as Record<string, unknown>).id
+    );
+    const cancelInitiation = await request(
+      "/api/payments/sslcommerz/initiate",
+      { method: "POST", token: buyerToken, body: { orderId: cancelGatewayOrderId } }
+    );
+    assert.equal(cancelInitiation.status, 200);
+    const cancelTranId = String(
+      (cancelInitiation.body.data as Record<string, unknown>).transactionId
+    );
+    sandboxValidations.set("phase7-wrong-amount", {
+      status: "VALID",
+      amount: Number(sandboxTransactions.get(cancelTranId)) + 1,
+      currency: "BDT",
+      tran_id: cancelTranId,
+    });
+    const wrongValidation = await request(
+      "/api/payments/sslcommerz/success",
+      { method: "POST", redirect: "manual", body: { val_id: "phase7-wrong-amount", tran_id: cancelTranId } }
+    );
+    assert.match(wrongValidation.location ?? "", /payment=failed/);
+    assert.equal((await Order.findById(cancelGatewayOrderId).lean())?.paymentStatus, "pending");
+    sandboxValidations.set("phase7-wrong-currency", {
+      status: "VALID",
+      amount: Number(sandboxTransactions.get(cancelTranId)),
+      currency: "USD",
+      tran_id: cancelTranId,
+    });
+    const wrongCurrency = await request(
+      "/api/payments/sslcommerz/success",
+      {
+        method: "POST",
+        redirect: "manual",
+        body: { val_id: "phase7-wrong-currency", tran_id: cancelTranId },
+      }
+    );
+    assert.match(wrongCurrency.location ?? "", /payment=failed/);
+    assert.equal((await Payment.findOne({ order: cancelGatewayOrderId }).lean())?.status, "pending");
+    const cancelCallback = await request(
+      "/api/payments/sslcommerz/cancel",
+      { method: "POST", redirect: "manual", body: { tran_id: cancelTranId } }
+    );
+    assert.match(cancelCallback.location ?? "", /payment=cancelled/);
+    assert.equal((await Order.findById(cancelGatewayOrderId).lean())?.paymentStatus, "failed");
+    assert.equal((await Payment.findOne({ order: cancelGatewayOrderId }).lean())?.status, "cancelled");
+    pass("invalid validation cannot pay an order and sandbox cancellation is recorded");
 
     const buyerAiAttempt = await request("/api/ai/advisory", {
       method: "POST",
