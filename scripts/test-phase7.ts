@@ -446,8 +446,8 @@ async function main(): Promise<void> {
       },
     });
     assert.equal(expiredOrder.status, 400);
-    assert.equal(await stockOf(expiredProductId), 2);
-    pass("expired batches cannot be ordered and stock is restored");
+    assert.equal(await stockOf(expiredProductId), 0);
+    pass("expired batches propagate to crop stock and cannot be ordered");
 
     const sslOrderResponse = await request("/api/orders", {
       method: "POST",

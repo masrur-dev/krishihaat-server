@@ -17,7 +17,10 @@ import { Product } from "../product/product.model";
 import {
   allocateHarvestBatches,
   restoreBatchAllocations,
+  synchronizeBatches,
+  syncCropFromBatches,
 } from "../harvest-batch/harvest-batch.service";
+import { requestPaymentRefundOnCancellation } from "../payment/payment.lifecycle";
 
 const PRODUCT_FIELDS =
   "name category unit images district isAvailable quantityAvailable";
@@ -215,7 +218,18 @@ export const createOrder = async (
     paymentMethod,
   } = parsed.data;
 
-  const product = await Product.findById(productId);
+  let product = await Product.findById(productId);
+
+  if (!product) {
+    res.status(404).json({
+      success: false,
+      message: "Product not found",
+    });
+    return;
+  }
+
+  await synchronizeBatches(product._id);
+  product = await Product.findById(productId);
 
   if (!product) {
     res.status(404).json({
@@ -302,6 +316,10 @@ export const createOrder = async (
 
     batchAllocations = allocation.allocations;
 
+    if (allocation.status === "allocated") {
+      await syncCropFromBatches(reservedProduct._id);
+    }
+
     const order = await Order.create({
       product: reservedProduct._id,
       buyer: req.user.id,
@@ -340,6 +358,7 @@ export const createOrder = async (
       { _id: reservedProduct._id },
       { $inc: { quantityAvailable: quantity } }
     );
+    await syncCropFromBatches(reservedProduct._id);
 
     throw error;
   }
@@ -587,6 +606,10 @@ export const updateOrderStatus = async (
       );
       await restoreBatchAllocations(
         order.batchAllocations ?? []
+      );
+      await syncCropFromBatches(order.product);
+      await requestPaymentRefundOnCancellation(
+        order._id.toString()
       );
     } catch (error) {
       await Order.updateOne(

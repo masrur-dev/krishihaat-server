@@ -105,7 +105,7 @@ export const productListQuerySchema = z.object({
     .int()
     .min(1)
     .max(50)
-    .default(12),
+    .default(9),
 });
 
 export type TProductListQuery = z.infer<

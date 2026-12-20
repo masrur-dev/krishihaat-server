@@ -7,6 +7,10 @@ import {
   createHarvestBatchSchema,
   updateHarvestBatchSchema,
 } from "./harvest-batch.validation";
+import {
+  synchronizeBatches,
+  syncCropFromBatches,
+} from "./harvest-batch.service";
 
 function validationMessage(
   issues: Array<{ message: string }>
@@ -129,10 +133,7 @@ export const createHarvestBatch = async (
   });
 
   try {
-    await Product.updateOne(
-      { _id: product._id },
-      { $inc: { quantityAvailable: parsed.data.quantity } }
-    );
+    await syncCropFromBatches(product._id);
   } catch (error) {
     await batch.deleteOne();
     throw error;
@@ -180,6 +181,8 @@ export const listHarvestBatches = async (
     });
     return;
   }
+
+  await synchronizeBatches(product._id);
 
   const batches = await HarvestBatch.find({
     product: product._id,
@@ -301,6 +304,10 @@ export const updateHarvestBatch = async (
 
   await batch.save();
 
+  if (parsed.data.expiryDate !== undefined) {
+    await synchronizeBatches(product._id);
+  }
+
   res.status(200).json({
     success: true,
     message: "Harvest batch updated successfully",
@@ -358,7 +365,16 @@ export const deleteHarvestBatch = async (
     return;
   }
 
-  if (batch.quantityRemaining !== batch.quantity) {
+  await synchronizeBatches(product._id);
+
+  const totalBatches = await HarvestBatch.countDocuments({
+    product: product._id,
+  });
+
+  if (
+    batch.status !== "expired" &&
+    batch.quantityRemaining !== batch.quantity
+  ) {
     res.status(409).json({
       success: false,
       message:
@@ -367,31 +383,45 @@ export const deleteHarvestBatch = async (
     return;
   }
 
-  const updatedProduct = await Product.findOneAndUpdate(
-    {
-      _id: product._id,
-      quantityAvailable: { $gte: batch.quantity },
-    },
-    { $inc: { quantityAvailable: -batch.quantity } }
-  );
+  if (totalBatches === 1) {
+    if (batch.quantityRemaining !== batch.quantity) {
+      res.status(409).json({
+        success: false,
+        message:
+          "Cannot delete the last batch after stock has been reserved or consumed",
+      });
+      return;
+    }
 
-  if (!updatedProduct) {
-    res.status(409).json({
-      success: false,
-      message:
-        "Product stock is lower than the batch quantity; adjust stock before deleting",
-    });
-    return;
-  }
-
-  try {
-    await batch.deleteOne();
-  } catch (error) {
-    await Product.updateOne(
-      { _id: product._id },
-      { $inc: { quantityAvailable: batch.quantity } }
+    const updatedProduct = await Product.findOneAndUpdate(
+      {
+        _id: product._id,
+        quantityAvailable: { $gte: batch.quantity },
+      },
+      { $inc: { quantityAvailable: -batch.quantity } }
     );
-    throw error;
+
+    if (!updatedProduct) {
+      res.status(409).json({
+        success: false,
+        message:
+          "Product stock is lower than the batch quantity; adjust stock before deleting",
+      });
+      return;
+    }
+
+    try {
+      await batch.deleteOne();
+    } catch (error) {
+      await Product.updateOne(
+        { _id: product._id },
+        { $inc: { quantityAvailable: batch.quantity } }
+      );
+      throw error;
+    }
+  } else {
+    await batch.deleteOne();
+    await syncCropFromBatches(product._id);
   }
 
   res.status(200).json({

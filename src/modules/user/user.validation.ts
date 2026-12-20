@@ -101,7 +101,7 @@ export const adminUserListQuerySchema = z.object({
     .int()
     .min(1)
     .max(50)
-    .default(10),
+    .default(9),
 });
 
 export type TAdminUserListQuery = z.infer<

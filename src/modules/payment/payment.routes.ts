@@ -7,6 +7,8 @@ import {
 import {
   getSslcommerzStatus,
   initiateSslcommerzPayment,
+  listPaymentsAdmin,
+  refundPaymentAdmin,
   sslcommerzCancel,
   sslcommerzFail,
   sslcommerzIpn,
@@ -26,5 +28,17 @@ router.all("/sslcommerz/success", sslcommerzSuccess);
 router.all("/sslcommerz/fail", sslcommerzFail);
 router.all("/sslcommerz/cancel", sslcommerzCancel);
 router.all("/sslcommerz/ipn", sslcommerzIpn);
+router.get(
+  "/",
+  authenticate,
+  authorize("admin"),
+  listPaymentsAdmin
+);
+router.patch(
+  "/:id/refund",
+  authenticate,
+  authorize("admin"),
+  refundPaymentAdmin
+);
 
 export default router;

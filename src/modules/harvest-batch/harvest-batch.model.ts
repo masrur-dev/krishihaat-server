@@ -56,7 +56,7 @@ const harvestBatchSchema = new Schema<IHarvestBatch>(
   },
   {
     timestamps: true,
-    collection: "harvest_batches",
+    collection: "batches",
     versionKey: false,
     autoIndex: false,
   }

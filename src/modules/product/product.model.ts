@@ -72,7 +72,7 @@ const productSchema = new Schema<IProduct>(
   },
   {
     timestamps: true,
-    collection: "products",
+    collection: "crops",
     versionKey: false,
     autoIndex: false,
   }

@@ -63,7 +63,7 @@ export const adminOrderListQuerySchema = z.object({
     .int()
     .min(1)
     .max(50)
-    .default(10),
+    .default(9),
 });
 
 export type TAdminOrderListQuery = z.infer<
