@@ -29,6 +29,11 @@ export const auth = betterAuth({
   trustedOrigins: config.trustedOrigins,
 
   advanced: {
+    defaultCookieAttributes: {
+      sameSite:
+        config.nodeEnv === "production" ? "none" : "lax",
+      secure: config.nodeEnv === "production",
+    },
     ipAddress: {
       ipAddressHeaders: ["x-krishihaat-client-ip"],
     },
