@@ -87,6 +87,15 @@ export async function createSslcommerzSession(
       .catch(() => null)) as Record<string, unknown> | null;
 
     if (!response.ok || !data) {
+      console.error("SSLCommerz session response failed", {
+        environment: config.sslcommerzSandbox
+          ? "sandbox"
+          : "live",
+        httpStatus: response.status,
+        contentType:
+          response.headers.get("content-type") ?? "unknown",
+        jsonReceived: Boolean(data),
+      });
       return {
         ok: false,
         failedReason:
@@ -99,6 +108,15 @@ export async function createSslcommerzSession(
       typeof data.GatewayPageURL !== "string" ||
       !data.GatewayPageURL
     ) {
+      console.warn("SSLCommerz rejected session request", {
+        environment: config.sslcommerzSandbox
+          ? "sandbox"
+          : "live",
+        providerStatus:
+          typeof data.status === "string"
+            ? data.status
+            : "unknown",
+      });
       return {
         ok: false,
         failedReason:
@@ -109,7 +127,25 @@ export async function createSslcommerzSession(
     }
 
     return { ok: true, gatewayUrl: data.GatewayPageURL };
-  } catch {
+  } catch (error) {
+    const cause =
+      error instanceof Error &&
+      typeof error.cause === "object" &&
+      error.cause !== null
+        ? (error.cause as { code?: unknown }).code
+        : undefined;
+
+    console.error("SSLCommerz session transport failed", {
+      environment: config.sslcommerzSandbox
+        ? "sandbox"
+        : "live",
+      errorName:
+        error instanceof Error ? error.name : "UnknownError",
+      networkCode:
+        typeof cause === "string" && /^[A-Z0-9_]+$/.test(cause)
+          ? cause
+          : undefined,
+    });
     return {
       ok: false,
       failedReason: "SSLCommerz session request failed",
