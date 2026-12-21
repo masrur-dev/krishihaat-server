@@ -32,11 +32,11 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 
    ```env
    NODE_ENV=development
-   PORT=5000
+   PORT=5001
    CLIENT_URL=http://localhost:3000
    MONGODB_URI=mongodb+srv://...
    BETTER_AUTH_SECRET=...
-   BETTER_AUTH_URL=http://localhost:5000
+   BETTER_AUTH_URL=http://localhost:5001
    TRUSTED_ORIGINS=
    ```
 
