@@ -40,6 +40,7 @@ process.env.SSLCOMMERZ_STORE_ID = "sandbox-test-store";
 process.env.SSLCOMMERZ_STORE_PASSWORD = "sandbox-test-password";
 process.env.SSLCOMMERZ_SANDBOX = "true";
 process.env.GEMINI_API_KEY = "";
+process.env.AI_PROVIDER = "gemini";
 
 const { default: app } = await import("../src/app");
 const { default: connectDB } = await import("../src/config/db");

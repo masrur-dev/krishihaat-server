@@ -50,7 +50,9 @@ export async function generateOllamaText(
           num_predict: 512,
         },
       }),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(
+        providerConfig.timeoutMs
+      ),
     });
 
     const data = (await response

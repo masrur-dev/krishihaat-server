@@ -16,6 +16,7 @@ process.env.HUGGINGFACE_MODEL = "";
 process.env.HUGGINGFACE_BASE_URL = "";
 process.env.OLLAMA_MODEL = "";
 process.env.OLLAMA_BASE_URL = "";
+process.env.OLLAMA_TIMEOUT_MS = "";
 
 const {
   generateAiText,
@@ -41,7 +42,9 @@ interface FetchCall {
 }
 
 let fetchCalls: FetchCall[] = [];
-let nextResponse: () => Promise<Response> = () =>
+let nextResponse: (
+  signal?: AbortSignal | null
+) => Promise<Response> = () =>
   Promise.reject(new Error("Unexpected external request"));
 
 globalThis.fetch = (async (
@@ -57,7 +60,7 @@ globalThis.fetch = (async (
           : input.url,
     init,
   });
-  return nextResponse();
+  return nextResponse(init?.signal ?? null);
 }) as typeof fetch;
 
 function mockJson(body: unknown, status = 200): void {
@@ -211,6 +214,26 @@ process.env.OLLAMA_BASE_URL = "http://user:pass@127.0.0.1:11434";
 assert.equal(isAiProviderConfigured(), false);
 process.env.OLLAMA_BASE_URL = "http://127.0.0.1:11434";
 pass("Ollama errors are handled without fabricating responses");
+
+// 9b. Ollama timeout aborts the request and returns a sanitized error.
+process.env.OLLAMA_TIMEOUT_MS = "100";
+nextResponse = (signal) =>
+  new Promise<Response>((_resolve, reject) => {
+    signal?.addEventListener("abort", () => {
+      reject(new DOMException("Aborted", "AbortError"));
+    });
+  });
+const timeoutStartedAt = Date.now();
+const keepAlive = setTimeout(() => undefined, 5000);
+const ollamaTimeout = await generateAiText("Hello");
+clearTimeout(keepAlive);
+const timeoutElapsed = Date.now() - timeoutStartedAt;
+assert.equal(ollamaTimeout.ok, false);
+assert.equal(ollamaTimeout.error, "Ollama request failed");
+assert.equal(ollamaTimeout.text, undefined);
+assert.ok(timeoutElapsed >= 80 && timeoutElapsed < 2000);
+process.env.OLLAMA_TIMEOUT_MS = "";
+pass("Ollama timeout aborts the local request and returns a sanitized error");
 
 // 10. All three personalities preserve Bangla/English guidance.
 for (const identity of ASSISTANT_PREFERENCES) {

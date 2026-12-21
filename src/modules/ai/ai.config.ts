@@ -114,6 +114,7 @@ export interface OllamaConfig {
   enabled: boolean;
   model?: string;
   endpoint: string;
+  timeoutMs: number;
   reason?: string;
 }
 
@@ -122,12 +123,22 @@ export function readOllamaConfig(): OllamaConfig {
   const rawBaseUrl =
     readEnv("OLLAMA_BASE_URL") ?? "http://127.0.0.1:11434";
   const baseUrl = normalizeProviderUrl(rawBaseUrl);
+  const rawTimeout = Number(
+    readEnv("OLLAMA_TIMEOUT_MS") ?? "30000"
+  );
+  const timeoutMs =
+    Number.isInteger(rawTimeout) &&
+    rawTimeout >= 100 &&
+    rawTimeout <= 120_000
+      ? rawTimeout
+      : 30_000;
 
   if (!baseUrl || !model) {
     return {
       enabled: false,
       model,
       endpoint: baseUrl ?? "",
+      timeoutMs,
       reason: "Ollama AI is not configured",
     };
   }
@@ -136,5 +147,6 @@ export function readOllamaConfig(): OllamaConfig {
     enabled: true,
     model,
     endpoint: `${baseUrl}/api/chat`,
+    timeoutMs,
   };
 }
