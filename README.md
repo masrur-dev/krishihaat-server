@@ -176,9 +176,11 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 
 ### Render
 
-- `render.yaml` defines a Node web service with `npm ci && npm run build`, `npm run start` and health check `/api/health`; automatic deploys are disabled.
-- Add the required secret environment variables in the Render dashboard: `MONGODB_URI`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CLIENT_URL`, `TRUSTED_ORIGINS`, `TRUSTED_PROXY_IPS`, and any optional Google/SSLCommerz/Cloudinary values.
-- Set `BETTER_AUTH_URL` to the Render HTTPS API origin and `CLIENT_URL` to the exact Vercel HTTPS origin. Update the Google authorized redirect URI and SSLCommerz callback base to `${BETTER_AUTH_URL}`.
+- `render.yaml` defines a Node web service, `npm ci && npm run build`, `npm run start` and health check `/api/health`; automatic deploys are disabled. The server binds `0.0.0.0` and uses Render's injected `PORT`.
+- Set `NODE_ENV=production`, `MONGODB_URI`, `BETTER_AUTH_SECRET` (fresh random value, at least 32 characters), `BETTER_AUTH_URL` (Render HTTPS API origin), and `CLIENT_URL` (exact frontend HTTPS origin). `TRUSTED_ORIGINS` and `TRUSTED_PROXY_IPS` may be empty; add only exact extra browser origins and known proxy addresses.
+- Optional integrations: `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`; `SSLCOMMERZ_STORE_ID` + `SSLCOMMERZ_STORE_PASSWORD` and `SSLCOMMERZ_SANDBOX`; `CLOUDINARY_CLOUD_NAME` + `CLOUDINARY_UPLOAD_PRESET`. Set the payment sandbox flag to `false` only when live SSLCommerz credentials are configured.
+- Add `${BETTER_AUTH_URL}/api/auth/callback/google` as an authorized Google OAuth redirect URI. SSLCommerz callback URLs are `${BETTER_AUTH_URL}/api/payments/sslcommerz/{success,fail,cancel,ipn}`. Both use the deployed public HTTPS API origin.
+- Do not set `PORT` in Render. Leave `OLLAMA_MODEL` unset unless a reachable Ollama service is deliberately provided; the server still starts and AI requests report unavailable-provider errors.
 - Production examples are in `.env.production.example`. Use a dedicated MongoDB user; do not run the demo seed in production.
 
 ### Known Limitations

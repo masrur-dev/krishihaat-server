@@ -6,7 +6,7 @@ const bootstrap = async (): Promise<void> => {
   try {
     await connectDB();
 
-    app.listen(config.port, () => {
+    app.listen(config.port, "0.0.0.0", () => {
       console.log(
         `KrishiHaat server is running on port ${config.port}`
       );
