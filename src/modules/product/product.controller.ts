@@ -20,6 +20,7 @@ interface PopulatedOperator {
   name?: string;
   farmName?: string | null;
   district?: string | null;
+  isVerified?: boolean | null;
   email?: string;
 }
 
@@ -28,7 +29,7 @@ interface ProductSource extends Omit<IProduct, "operator"> {
   operator: PopulatedOperator | null;
 }
 
-const OPERATOR_FIELDS = "name farmName district role";
+const OPERATOR_FIELDS = "name farmName district isVerified";
 
 export const uploadProductImage = async (
   req: Request,
@@ -83,6 +84,7 @@ function toPublicProduct(product: ProductSource) {
           name: operator.name ?? "",
           farmName: operator.farmName ?? null,
           district: operator.district ?? null,
+          isVerified: operator.isVerified ?? false,
         }
       : null,
     createdAt: product.createdAt,
@@ -262,7 +264,7 @@ export const getProductById = async (
 
   const product = await findPublicProduct(
     productId,
-    req.query.excludeAutomatedTests === "true"
+    req.query.excludeAutomatedTests !== "false"
   );
 
   if (!product) {

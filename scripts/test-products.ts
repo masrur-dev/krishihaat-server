@@ -71,6 +71,7 @@ interface RequestOptions {
   body?: unknown;
   cookie?: string;
   token?: string;
+  includeTestFixtures?: boolean;
 }
 
 interface ApiResponse {
@@ -99,7 +100,17 @@ async function request(
     headers.Authorization = `Bearer ${options.token}`;
   }
 
-  const response = await fetch(`${baseUrl}${path}`, {
+  const requestUrl = new URL(path, baseUrl);
+  if (
+    (options.method ?? "GET") === "GET" &&
+    requestUrl.pathname.startsWith("/api/products") &&
+    options.includeTestFixtures !== false &&
+    !requestUrl.searchParams.has("excludeAutomatedTests")
+  ) {
+    requestUrl.searchParams.set("excludeAutomatedTests", "false");
+  }
+
+  const response = await fetch(requestUrl, {
     method: options.method ?? "GET",
     headers,
     body:
@@ -495,7 +506,12 @@ async function main(): Promise<void> {
     );
     assert.equal(publicMarketplaceList.status, 200);
     assert.equal(productList(publicMarketplaceList).length, 0);
-    pass("public marketplace can exclude automated test operator listings");
+    const defaultMarketplaceList = await request(
+      `/api/products?search=${encodeURIComponent(suffix)}`,
+      { includeTestFixtures: false }
+    );
+    assert.equal(productList(defaultMarketplaceList).length, 0);
+    pass("public marketplace excludes automated test operators by default");
     assert.equal(
       filteredProducts.some(
         (product) => product.id === productBId
@@ -542,6 +558,8 @@ async function main(): Promise<void> {
       detailOperator.farmName,
       "Rajshahi Fresh Farm"
     );
+    assert.equal(detailOperator.isVerified, false);
+    pass("crop responses include live farm verification status");
     assert.equal(
       (await request("/api/products/not-an-id")).status,
       400

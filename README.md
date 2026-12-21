@@ -18,7 +18,7 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - Batch expiry propagation to crop stock/availability and MongoDB aggregation statistics for public and admin dashboards.
 - Optional profile photo hosting via paired Cloudinary unsigned-upload settings, validated JPEG/PNG/WebP uploads (max 3 MB) and stored assistant identity preferences.
 - Personalized floating AI assistant endpoint using the selected identity and live available crop data for authenticated users.
-- Seed and legacy collection migration scripts (`npm run seed`, `npm run migrate:collections`).
+- Seed and legacy collection migration scripts (`npm run seed`, `npm run migrate:collections`). The idempotent seed catalogue includes 24 Bangladesh-focused products across the existing categories, four verified demo farm operators and original crop illustrations.
 
 ## Getting Started
 
@@ -88,7 +88,7 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `npm run test:security` - run security header and auth rate limit tests.
 - `npm run test:phase7` - run harvest batch, SSLCommerz payment and Gemini guard tests.
 - `npm run test:main` - run Main Part stats, payments/refunds, batch and pagination tests.
-- `npm run seed` - idempotently seed demo users (`seed.admin@krishihaat.test` / `Admin12345`, `seed.operator@krishihaat.test` / `Operator123`, `seed.operator2@krishihaat.test` / `Operator123`, `seed.buyer@krishihaat.test` / `Buyer12345`), crops, batches, orders and payments without deleting records.
+- `npm run seed` - idempotently seed demo users (`seed.admin@krishihaat.test` / `Admin12345`, `seed.operator@krishihaat.test` / `Operator123`, `seed.operator2@krishihaat.test` / `Operator123`, `seed.operator3@krishihaat.test` / `Operator123`, `seed.operator4@krishihaat.test` / `Operator123`, `seed.buyer@krishihaat.test` / `Buyer12345`), 24 crops, batches, orders and payments without deleting records.
 - `npm run migrate:collections` - copy/rename legacy `products` and `harvest_batches` documents into `crops` and `batches`; source collections stay intact unless `--cleanup-legacy` is passed after verified copy.
 - `npm run test:users` - run the legacy user verification script.
 

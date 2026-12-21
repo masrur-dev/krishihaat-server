@@ -22,6 +22,19 @@ async function ensureUser(input: {
   const existing = await User.findOne({ email: input.email });
 
   if (existing) {
+    if (input.role === "operator") {
+      await User.updateOne(
+        { _id: existing._id },
+        {
+          $set: {
+            role: "operator",
+            isVerified: input.isVerified ?? false,
+            ...(input.farmName ? { farmName: input.farmName } : {}),
+          },
+        }
+      );
+      return (await User.findById(existing._id)) ?? existing;
+    }
     return existing;
   }
 
@@ -142,6 +155,28 @@ async function main(): Promise<void> {
     isVerified: true,
   });
 
+  const operatorThree = await ensureUser({
+    name: "Seed Operator Three",
+    email: "seed.operator3@krishihaat.test",
+    password: "Operator123",
+    phone: "01700000005",
+    district: "Jashore",
+    role: "operator",
+    farmName: "Seed Padma Farm",
+    isVerified: true,
+  });
+
+  const operatorFour = await ensureUser({
+    name: "Seed Operator Four",
+    email: "seed.operator4@krishihaat.test",
+    password: "Operator123",
+    phone: "01700000006",
+    district: "Cumilla",
+    role: "operator",
+    farmName: "Seed Meghna Farm",
+    isVerified: true,
+  });
+
   const buyer = await ensureUser({
     name: "Seed Buyer",
     email: "seed.buyer@krishihaat.test",
@@ -152,12 +187,14 @@ async function main(): Promise<void> {
   });
 
   console.log(`Admin: ${admin.email}`);
-  console.log(`Operators: ${operator.email}, ${operatorTwo.email}`);
+  console.log(`Operators: ${operator.email}, ${operatorTwo.email}, ${operatorThree.email}, ${operatorFour.email}`);
   console.log(`Buyer: ${buyer.email}`);
   console.log("Demo credentials:");
   console.log("  Admin   : seed.admin@krishihaat.test / Admin12345");
   console.log("  Operator: seed.operator@krishihaat.test / Operator123");
   console.log("  Operator: seed.operator2@krishihaat.test / Operator123");
+  console.log("  Operator: seed.operator3@krishihaat.test / Operator123");
+  console.log("  Operator: seed.operator4@krishihaat.test / Operator123");
   console.log("  Buyer   : seed.buyer@krishihaat.test / Buyer12345");
 
   const now = Date.now();
@@ -291,7 +328,191 @@ async function main(): Promise<void> {
         { code: "SEED-FISH-1", qty: 40, harvestDays: 0, expiryDays: 2 },
       ],
     },
+    {
+      name: "Dinajpur Granola Potato",
+      legacyName: "Seed: Potato",
+      illustration: "potato",
+      category: "vegetables",
+      description: "Firm, soil-grown potato tubers from Dinajpur, sorted for bhorta, fries and everyday curries.",
+      unit: "kg",
+      price: 42,
+      district: "Dinajpur",
+      operator: operatorTwo._id,
+      batches: [{ code: "SEED-POTATO-1", qty: 180, harvestDays: -5, expiryDays: 45 }],
+    },
+    {
+      name: "Jashore Long Purple Eggplant",
+      legacyName: "Seed: Eggplant",
+      illustration: "eggplant",
+      category: "vegetables",
+      description: "Tender long-purple begun from Jashore, freshly picked for bhaja, bhorta and seasonal curries.",
+      unit: "kg",
+      price: 58,
+      district: "Jashore",
+      operator: operatorThree._id,
+      batches: [{ code: "SEED-EGGPLANT-1", qty: 75, harvestDays: -1, expiryDays: 5 }],
+    },
+    {
+      name: "Cumilla Winter Cauliflower",
+      legacyName: "Seed: Cauliflower",
+      illustration: "cauliflower",
+      category: "vegetables",
+      description: "Compact winter cauliflower heads grown in Cumilla and harvested at peak tenderness.",
+      unit: "piece",
+      price: 48,
+      district: "Cumilla",
+      operator: operatorFour._id,
+      batches: [{ code: "SEED-CAULIFLOWER-1", qty: 90, harvestDays: -1, expiryDays: 6 }],
+    },
+    {
+      name: "Jashore Himsagar Mango",
+      legacyName: "Seed: Himsagar Mango",
+      illustration: "mango",
+      category: "fruits",
+      description: "Small-lot Himsagar mangoes from Jashore, hand graded for their smooth flesh and floral sweetness.",
+      unit: "kg",
+      price: 145,
+      district: "Jashore",
+      operator: operatorThree._id,
+      batches: [{ code: "SEED-HIMSAGAR-1", qty: 65, harvestDays: -2, expiryDays: 9 }],
+    },
+    {
+      name: "Cumilla Sweet Jackfruit",
+      legacyName: "Seed: Jackfruit",
+      illustration: "jackfruit",
+      category: "fruits",
+      description: "Tree-ripened kathal from a Cumilla orchard, selected for fragrant golden bulbs and firm texture.",
+      unit: "piece",
+      price: 260,
+      district: "Cumilla",
+      operator: operatorFour._id,
+      batches: [{ code: "SEED-JACKFRUIT-1", qty: 35, harvestDays: -1, expiryDays: 5 }],
+    },
+    {
+      name: "Jashore Thai Guava",
+      legacyName: "Seed: Guava",
+      illustration: "guava",
+      category: "fruits",
+      description: "Crisp, pale-fleshed guavas from Jashore, picked firm and packed in small farm lots.",
+      unit: "kg",
+      price: 95,
+      district: "Jashore",
+      operator: operatorThree._id,
+      batches: [{ code: "SEED-GUAVA-1", qty: 80, harvestDays: -1, expiryDays: 7 }],
+    },
+    {
+      name: "Dinajpur Aromatic Chinigura Rice",
+      legacyName: "Seed: Chinigura Rice",
+      illustration: "rice",
+      category: "grains",
+      description: "Small-grain Chinigura rice from Dinajpur, cleaned and gently aged for fragrant pulao and payesh.",
+      unit: "kg",
+      price: 118,
+      district: "Dinajpur",
+      operator: operatorTwo._id,
+      batches: [{ code: "SEED-CHINIGURA-1", qty: 240, harvestDays: -70, expiryDays: 300 }],
+    },
+    {
+      name: "Cumilla Whole Wheat Flour",
+      legacyName: "Seed: Wheat Flour",
+      illustration: "rice",
+      category: "grains",
+      description: "Stone-milled whole wheat atta from Cumilla, packed fresh for roti, paratha and home baking.",
+      unit: "kg",
+      price: 72,
+      district: "Cumilla",
+      operator: operatorFour._id,
+      batches: [{ code: "SEED-ATTA-1", qty: 150, harvestDays: -35, expiryDays: 120 }],
+    },
+    {
+      name: "Rajshahi Golden Mung Dal",
+      legacyName: "Seed: Mung Dal",
+      illustration: "lentils",
+      category: "pulses",
+      description: "Cleaned whole mung beans from Rajshahi, sun-dried and ready for dal, sprouts or khichuri.",
+      unit: "kg",
+      price: 155,
+      district: "Rajshahi",
+      operator: operator._id,
+      batches: [{ code: "SEED-MUNG-1", qty: 110, harvestDays: -40, expiryDays: 180 }],
+    },
+    {
+      name: "Jashore Hulled Sesame Seeds",
+      legacyName: "Seed: Sesame",
+      illustration: "mustard-seeds",
+      category: "oilseeds",
+      description: "Creamy sesame seeds from Jashore, carefully cleaned for tahini, sweets and traditional seasoning.",
+      unit: "kg",
+      price: 210,
+      district: "Jashore",
+      operator: operatorThree._id,
+      batches: [{ code: "SEED-SESAME-1", qty: 55, harvestDays: -55, expiryDays: 180 }],
+    },
+    {
+      name: "Cumilla Fresh Ginger",
+      legacyName: "Seed: Ginger",
+      illustration: "ginger",
+      category: "spices",
+      description: "Aromatic fresh ada from Cumilla, washed and selected for tea, spice pastes and curries.",
+      unit: "kg",
+      price: 185,
+      district: "Cumilla",
+      operator: operatorFour._id,
+      batches: [{ code: "SEED-GINGER-1", qty: 50, harvestDays: -2, expiryDays: 18 }],
+    },
+    {
+      name: "Rajshahi Plain Farm Yogurt",
+      legacyName: "Seed: Yogurt",
+      illustration: "milk",
+      category: "dairy",
+      description: "Thick, unsweetened doi cultured in small batches from chilled Rajshahi cow milk.",
+      unit: "liter",
+      price: 150,
+      district: "Rajshahi",
+      operator: operator._id,
+      batches: [{ code: "SEED-YOGURT-1", qty: 32, harvestDays: 0, expiryDays: 4 }],
+    },
+    {
+      name: "Cumilla Fresh Tilapia",
+      legacyName: "Seed: Tilapia",
+      illustration: "rui-fish",
+      category: "fish",
+      description: "Pond-raised tilapia from Cumilla, harvested to order and chilled promptly for delivery.",
+      unit: "kg",
+      price: 240,
+      district: "Cumilla",
+      operator: operatorFour._id,
+      batches: [{ code: "SEED-TILAPIA-1", qty: 38, harvestDays: 0, expiryDays: 2 }],
+    },
+    {
+      name: "Dinajpur Farm Chicken",
+      legacyName: "Seed: Chicken",
+      illustration: "meat",
+      category: "meat",
+      description: "Fresh farm-raised chicken from Dinajpur, cleaned and chilled after morning processing.",
+      unit: "kg",
+      price: 320,
+      district: "Dinajpur",
+      operator: operatorTwo._id,
+      batches: [{ code: "SEED-CHICKEN-1", qty: 28, harvestDays: 0, expiryDays: 2 }],
+    },
+    {
+      name: "Jashore Raw Mustard Flower Honey",
+      legacyName: "Seed: Raw Honey",
+      illustration: "honey",
+      category: "other",
+      description: "Small-batch raw honey collected near Jashore mustard fields and strained without added syrup.",
+      unit: "liter",
+      price: 680,
+      district: "Jashore",
+      operator: operatorThree._id,
+      batches: [{ code: "SEED-HONEY-1", qty: 22, harvestDays: -20, expiryDays: 300 }],
+    },
   ];
+
+  if (cropDefinitions.length !== 24) {
+    throw new Error("The marketplace seed must contain exactly 24 crops");
+  }
 
   const crops = new Map<string, { id: string; price: number; operator: unknown; name: string }>();
 
