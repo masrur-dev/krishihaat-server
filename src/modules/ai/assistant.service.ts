@@ -10,29 +10,25 @@ export async function buildHarvestContext(): Promise<string> {
     quantityAvailable: { $gt: 0 },
   };
 
-  const [totalCrops, availableCrops, districts, categories, crops] =
-    await Promise.all([
-      Product.countDocuments({}),
-      Product.countDocuments(availabilityFilter),
-      Product.distinct("district", availabilityFilter),
-      Product.distinct("category", availabilityFilter),
-      Product.find(availabilityFilter)
-        .select(
-          "name category description pricePerUnit unit quantityAvailable district harvestDate"
-        )
-        .sort({ quantityAvailable: -1, updatedAt: -1 })
-        .limit(8)
-        .lean(),
-    ]);
+  const crops = await Product.find(availabilityFilter)
+    .select(
+      "name category description pricePerUnit unit quantityAvailable district harvestDate"
+    )
+    .sort({ quantityAvailable: -1, updatedAt: -1 })
+    .limit(5)
+    .lean();
+
+  const districts = new Set(crops.map((crop) => crop.district));
+  const categories = new Set(crops.map((crop) => crop.category));
 
   const cropLines = crops.map((crop, index) => {
     const description = crop.description?.trim()
-      ? `, notes: ${crop.description.trim().slice(0, 120)}`
+      ? `, notes: ${crop.description.trim().slice(0, 60)}`
       : "";
     const harvestDate = crop.harvestDate
-      ? `, harvest date: ${new Date(
-          crop.harvestDate
-        ).toISOString().slice(0, 10)}`
+      ? `, harvest: ${new Date(crop.harvestDate)
+          .toISOString()
+          .slice(0, 10)}`
       : "";
 
     return `${index + 1}. ${crop.name} (${crop.category}) - BDT ${crop.pricePerUnit.toFixed(
@@ -42,15 +38,46 @@ export async function buildHarvestContext(): Promise<string> {
 
   return [
     `KrishiHaat live harvest snapshot (${new Date().toISOString()}):`,
-    `- Total crop listings: ${totalCrops}`,
-    `- Available crop listings: ${availableCrops}`,
-    `- Available districts: ${districts.length}`,
-    `- Available categories: ${categories.length}`,
-    "- Featured available harvests:",
+    `- Sample available listings: ${crops.length} across ${districts.size} districts and ${categories.size} categories`,
+    "- Top available harvests:",
     ...(cropLines.length > 0
       ? cropLines
       : ["- No harvests are currently available."]),
   ].join("\n");
+}
+
+export interface AssistantHistoryItem {
+  role: "user" | "assistant";
+  content: string;
+}
+
+const MAX_HISTORY_MESSAGES = 4;
+const MAX_HISTORY_CHARACTERS = 300;
+
+export async function buildAssistantPrompt(
+  message: string,
+  identity: TAssistantPreference,
+  history: AssistantHistoryItem[] = []
+): Promise<{ prompt: string; systemInstruction: string }> {
+  const harvestContext = await buildHarvestContext();
+  const historyText =
+    history.length > 0
+      ? history
+          .slice(-MAX_HISTORY_MESSAGES)
+          .map(
+            (item) =>
+              `${item.role === "user" ? "User" : "Assistant"}: ${item.content
+                .trim()
+                .slice(0, MAX_HISTORY_CHARACTERS)}`
+          )
+          .join("\n")
+      : "(new conversation)";
+  const prompt = `Live KrishiHaat harvest data:\n${harvestContext}\n\nRecent conversation:\n${historyText}\n\nUser: ${message}`;
+
+  return {
+    prompt,
+    systemInstruction: buildAssistantSystemInstruction(identity),
+  };
 }
 
 export function buildAssistantSystemInstruction(

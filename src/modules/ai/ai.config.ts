@@ -115,6 +115,9 @@ export interface OllamaConfig {
   model?: string;
   endpoint: string;
   timeoutMs: number;
+  maxTokens: number;
+  contextTokens: number;
+  keepAlive: string;
   reason?: string;
 }
 
@@ -132,6 +135,26 @@ export function readOllamaConfig(): OllamaConfig {
     rawTimeout <= 120_000
       ? rawTimeout
       : 30_000;
+  const rawMaxTokens = Number(
+    readEnv("OLLAMA_MAX_TOKENS") ?? "256"
+  );
+  const maxTokens =
+    Number.isInteger(rawMaxTokens) &&
+    rawMaxTokens >= 32 &&
+    rawMaxTokens <= 1024
+      ? rawMaxTokens
+      : 256;
+  const rawContextTokens = Number(
+    readEnv("OLLAMA_NUM_CTX") ?? "2048"
+  );
+  const contextTokens =
+    Number.isInteger(rawContextTokens) &&
+    rawContextTokens >= 512 &&
+    rawContextTokens <= 8192
+      ? rawContextTokens
+      : 2048;
+  const keepAlive =
+    readEnv("OLLAMA_KEEP_ALIVE") ?? "30m";
 
   if (!baseUrl || !model) {
     return {
@@ -139,6 +162,9 @@ export function readOllamaConfig(): OllamaConfig {
       model,
       endpoint: baseUrl ?? "",
       timeoutMs,
+      maxTokens,
+      contextTokens,
+      keepAlive,
       reason: "Ollama AI is not configured",
     };
   }
@@ -148,5 +174,8 @@ export function readOllamaConfig(): OllamaConfig {
     model,
     endpoint: `${baseUrl}/api/chat`,
     timeoutMs,
+    maxTokens,
+    contextTokens,
+    keepAlive,
   };
 }

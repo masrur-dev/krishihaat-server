@@ -12,14 +12,12 @@ import {
   ASSISTANT_PREFERENCES,
   type TAssistantPreference,
 } from "../../constants/assistants";
-import {
-  buildAssistantSystemInstruction,
-  buildHarvestContext,
-} from "./assistant.service";
+import { buildAssistantPrompt } from "./assistant.service";
 import {
   generateAiText,
   getAiUnavailableMessage,
   isAiProviderConfigured,
+  streamAiText,
 } from "./ai-provider.service";
 
 const advisorySchema = z
@@ -251,23 +249,16 @@ export const getAssistantReply = async (
   }
 
   const { message, identity, history = [] } = parsed.data;
-  const harvestContext = await buildHarvestContext();
-  const historyText =
-    history.length > 0
-      ? history
-          .map(
-            (item) =>
-              `${item.role === "user" ? "User" : "Assistant"}: ${item.content}`
-          )
-          .join("\n")
-      : "(new conversation)";
-  const prompt = `Live KrishiHaat harvest data:\n${harvestContext}\n\nRecent conversation:\n${historyText}\n\nUser: ${message}`;
+  const { prompt, systemInstruction } =
+    await buildAssistantPrompt(
+      message,
+      identity as TAssistantPreference,
+      history
+    );
 
   const result = await generateAiText(
     prompt,
-    buildAssistantSystemInstruction(
-      identity as TAssistantPreference
-    )
+    systemInstruction
   );
 
   if (!result.ok) {
@@ -286,4 +277,107 @@ export const getAssistantReply = async (
       reply: result.text,
     },
   });
+};
+
+export const streamAssistantReply = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const parsed = assistantSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: validationMessage(parsed.error.issues),
+    });
+    return;
+  }
+
+  if (!isAiProviderConfigured()) {
+    res.status(503).json({
+      success: false,
+      message: getAiUnavailableMessage(),
+    });
+    return;
+  }
+
+  const { message, identity, history = [] } = parsed.data;
+  const abortController = new AbortController();
+  const handleClose = () => {
+    if (!res.writableEnded) {
+      abortController.abort();
+    }
+  };
+
+  res.on("close", handleClose);
+  res.status(200);
+  res.setHeader(
+    "Content-Type",
+    "text/event-stream; charset=utf-8"
+  );
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders?.();
+
+  const sendEvent = (
+    event: string,
+    payload: Record<string, unknown>
+  ): void => {
+    if (
+      res.writableEnded ||
+      res.destroyed ||
+      abortController.signal.aborted
+    ) {
+      return;
+    }
+    res.write(
+      `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`
+    );
+  };
+
+  try {
+    const { prompt, systemInstruction } =
+      await buildAssistantPrompt(
+        message,
+        identity as TAssistantPreference,
+        history
+      );
+
+    const result = await streamAiText(
+      prompt,
+      systemInstruction,
+      {
+        signal: abortController.signal,
+        onDelta: (text) => sendEvent("delta", { text }),
+      }
+    );
+
+    if (result.ok && result.text) {
+      sendEvent("done", {
+        success: true,
+        data: {
+          assistant: identity,
+          reply: result.text,
+        },
+      });
+    } else {
+      sendEvent("error", {
+        success: false,
+        message:
+          result.error ??
+          "Unable to get assistant response",
+      });
+    }
+  } catch {
+    sendEvent("error", {
+      success: false,
+      message: "Unable to get assistant response",
+    });
+  } finally {
+    res.off("close", handleClose);
+    if (!res.writableEnded && !res.destroyed) {
+      res.end();
+    }
+  }
 };

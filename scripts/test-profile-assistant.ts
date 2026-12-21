@@ -403,6 +403,49 @@ async function main(): Promise<void> {
     );
     pass("assistant returns 503 when server Gemini key is absent");
 
+    const unauthenticatedStream = await request(
+      "/api/ai/assistant/stream",
+      {
+        method: "POST",
+        body: {
+          message: "Which crops are available today?",
+          identity: "krishi_bhai",
+        },
+      }
+    );
+    assert.equal(unauthenticatedStream.status, 401);
+
+    const invalidStreamIdentity = await request(
+      "/api/ai/assistant/stream",
+      {
+        method: "POST",
+        token: buyerToken,
+        body: {
+          message: "Which crops are available today?",
+          identity: "wrong_identity",
+        },
+      }
+    );
+    assert.equal(invalidStreamIdentity.status, 400);
+
+    const streamGuard = await request(
+      "/api/ai/assistant/stream",
+      {
+        method: "POST",
+        token: buyerToken,
+        body: {
+          message: "Which crops are available today?",
+          identity: "krishi_apu",
+        },
+      }
+    );
+    assert.equal(streamGuard.status, 503);
+    assert.match(
+      String(streamGuard.body.message),
+      /Gemini AI is not configured/
+    );
+    pass("streaming assistant endpoint preserves auth, validation and 503 guards");
+
     await registerUser(operatorEmail, {
       name: "Profile Operator",
       role: "operator",

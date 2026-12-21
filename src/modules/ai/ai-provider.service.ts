@@ -9,7 +9,10 @@ import {
   isGeminiConfigured,
 } from "./gemini.service";
 import { generateHuggingFaceText } from "./huggingface.service";
-import { generateOllamaText } from "./ollama.service";
+import {
+  generateOllamaText,
+  streamOllamaText,
+} from "./ollama.service";
 
 export interface AiTextResult {
   ok: boolean;
@@ -113,4 +116,46 @@ export async function generateAiText(
   }
 
   return generateOllamaText(prompt, systemInstruction);
+}
+
+export interface AiStreamOptions {
+  signal?: AbortSignal;
+  onDelta: (text: string) => void;
+}
+
+export async function streamAiText(
+  prompt: string,
+  systemInstruction: string | undefined,
+  options: AiStreamOptions
+): Promise<AiTextResult> {
+  const status = getAiProviderStatus();
+
+  if (!status.configured || !status.provider) {
+    return {
+      ok: false,
+      error: status.message ?? "AI provider is not configured",
+    };
+  }
+
+  if (options.signal?.aborted) {
+    return { ok: false, error: "Ollama request failed" };
+  }
+
+  if (status.provider === "ollama") {
+    return streamOllamaText(
+      prompt,
+      systemInstruction,
+      options.onDelta,
+      { signal: options.signal }
+    );
+  }
+
+  const result = await generateAiText(
+    prompt,
+    systemInstruction
+  );
+  if (result.ok && result.text) {
+    options.onDelta(result.text);
+  }
+  return result;
 }

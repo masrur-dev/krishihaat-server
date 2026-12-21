@@ -22,6 +22,7 @@ const {
   generateAiText,
   getAiProviderStatus,
   isAiProviderConfigured,
+  streamAiText,
 } = await import("../src/modules/ai/ai-provider.service");
 const { ASSISTANT_PREFERENCES } = await import(
   "../src/constants/assistants"
@@ -195,6 +196,9 @@ const ollamaBody = JSON.parse(
 );
 assert.equal(ollamaBody.model, "llama3.1:8b");
 assert.equal(ollamaBody.stream, false);
+assert.equal(ollamaBody.keep_alive, "30m");
+assert.equal(ollamaBody.options.num_predict, 256);
+assert.equal(ollamaBody.options.num_ctx, 2048);
 assert.deepEqual(ollamaBody.messages, [
   { role: "system", content: "You are Krishi Bot." },
   { role: "user", content: "How do I store potatoes?" },
@@ -214,6 +218,82 @@ process.env.OLLAMA_BASE_URL = "http://user:pass@127.0.0.1:11434";
 assert.equal(isAiProviderConfigured(), false);
 process.env.OLLAMA_BASE_URL = "http://127.0.0.1:11434";
 pass("Ollama errors are handled without fabricating responses");
+
+// 9a. Ollama streaming yields progressive NDJSON deltas with capped output.
+const encoder = new TextEncoder();
+nextResponse = async () =>
+  new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            JSON.stringify({
+              message: { content: "আলু " },
+              done: false,
+            }) +
+              "\n" +
+              JSON.stringify({
+                message: { content: "শুকনো ঠান্ডায় রাখুন।" },
+                done: false,
+              }) +
+              "\n" +
+              JSON.stringify({ done: true }) +
+              "\n"
+          )
+        );
+        controller.close();
+      },
+    }),
+    { status: 200 }
+  );
+const streamDeltas: string[] = [];
+const streamResult = await streamAiText(
+  "How do I store potatoes?",
+  "You are Krishi Apu.",
+  { onDelta: (text) => streamDeltas.push(text) }
+);
+assert.equal(streamResult.ok, true);
+assert.equal(
+  streamResult.text,
+  "আলু শুকনো ঠান্ডায় রাখুন।"
+);
+assert.deepEqual(streamDeltas, [
+  "আলু ",
+  "শুকনো ঠান্ডায় রাখুন।",
+]);
+const streamBody = JSON.parse(
+  String(fetchCalls.at(-1)?.init?.body)
+);
+assert.equal(streamBody.stream, true);
+assert.equal(streamBody.keep_alive, "30m");
+assert.equal(streamBody.options.num_predict, 256);
+assert.equal(streamBody.options.num_ctx, 2048);
+pass("Ollama streaming yields progressive text with a 256-token cap");
+
+// 9c. Aborting a stream cancels the local request cleanly.
+nextResponse = (signal) =>
+  new Promise<Response>((_resolve, reject) => {
+    signal?.addEventListener("abort", () => {
+      reject(new DOMException("Aborted", "AbortError"));
+    });
+  });
+const streamAbortController = new AbortController();
+const abortTimer = setTimeout(
+  () => streamAbortController.abort(),
+  50
+);
+const abortedStream = await streamAiText(
+  "Hello",
+  undefined,
+  {
+    signal: streamAbortController.signal,
+    onDelta: () => undefined,
+  }
+);
+clearTimeout(abortTimer);
+assert.equal(abortedStream.ok, false);
+assert.equal(abortedStream.error, "Ollama request failed");
+pass("Ollama stream cancellation aborts and returns a sanitized error");
 
 // 9b. Ollama timeout aborts the request and returns a sanitized error.
 process.env.OLLAMA_TIMEOUT_MS = "100";

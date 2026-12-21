@@ -9,6 +9,7 @@ import {
   generateProductDescription,
   getAssistantReply,
   getHarvestAdvisory,
+  streamAssistantReply,
 } from "./ai.controller";
 
 const router = Router();
@@ -30,6 +31,12 @@ router.post(
   authenticate,
   aiRateLimiter,
   getAssistantReply
+);
+router.post(
+  "/assistant/stream",
+  authenticate,
+  aiRateLimiter,
+  streamAssistantReply
 );
 router.post(
   "/product-description",

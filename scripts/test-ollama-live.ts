@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   generateAiText,
   getAiProviderStatus,
+  streamAiText,
 } from "../src/modules/ai/ai-provider.service";
 import { readOllamaConfig } from "../src/modules/ai/ai.config";
 import { buildAssistantSystemInstruction } from "../src/modules/ai/assistant.service";
@@ -44,10 +45,24 @@ for (const identity of ASSISTANT_PREFERENCES) {
 }
 
 for (const testCase of conversations) {
-  const result = await generateAiText(
+  const deltas: string[] = [];
+  const startedAt = performance.now();
+  let firstDeltaMs: number | null = null;
+  const result = await streamAiText(
     testCase.prompt,
-    buildAssistantSystemInstruction(testCase.identity)
+    buildAssistantSystemInstruction(testCase.identity),
+    {
+      onDelta: (text) => {
+        if (firstDeltaMs === null) {
+          firstDeltaMs = Math.round(
+            performance.now() - startedAt
+          );
+        }
+        deltas.push(text);
+      },
+    }
   );
+  const totalMs = Math.round(performance.now() - startedAt);
   assert.equal(
     result.ok,
     true,
@@ -55,13 +70,17 @@ for (const testCase of conversations) {
   );
   const text = result.text ?? "";
   assert.ok(text.length > 0);
+  assert.ok(deltas.length > 0);
+  assert.equal(deltas.join("").trim(), text);
+  assert.notEqual(firstDeltaMs, null);
+  assert.ok(totalMs >= (firstDeltaMs ?? 0));
   if (testCase.language === "bn") {
     assert.match(text, /[\u0980-\u09FF]/);
   } else {
     assert.match(text, /[A-Za-z]/);
   }
   pass(
-    `${testCase.identity} replied in ${testCase.language === "bn" ? "Bangla" : "English"}`
+    `${testCase.identity} streamed in ${testCase.language === "bn" ? "Bangla" : "English"} (TTFT ${firstDeltaMs}ms, total ${totalMs}ms, ${deltas.length} chunks)`
   );
 }
 
@@ -76,6 +95,27 @@ process.env.OLLAMA_TIMEOUT_MS = originalTimeout;
 assert.equal(timedOut.ok, false);
 assert.equal(timedOut.error, "Ollama request failed");
 pass("live Ollama timeout returns a sanitized error");
+
+// Live cancellation: aborting a stream stops the local generation.
+const streamAbort = new AbortController();
+const abortTimer = setTimeout(() => streamAbort.abort(), 200);
+const cancelStartedAt = performance.now();
+const cancelled = await streamAiText(
+  "Write a long paragraph about rice farming.",
+  buildAssistantSystemInstruction("krishi_bot"),
+  {
+    signal: streamAbort.signal,
+    onDelta: () => undefined,
+  }
+);
+clearTimeout(abortTimer);
+const cancelElapsed = Math.round(
+  performance.now() - cancelStartedAt
+);
+assert.equal(cancelled.ok, false);
+assert.equal(cancelled.error, "Ollama request failed");
+assert.ok(cancelElapsed < 5000);
+pass(`live Ollama stream cancellation stopped in ${cancelElapsed}ms`);
 
 // Live error handling: unknown model returns sanitized error, no fabricated text.
 const originalModel = process.env.OLLAMA_MODEL;
