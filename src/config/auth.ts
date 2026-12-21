@@ -30,8 +30,7 @@ export const auth = betterAuth({
 
   advanced: {
     defaultCookieAttributes: {
-      sameSite:
-        config.nodeEnv === "production" ? "none" : "lax",
+      sameSite: "lax",
       secure: config.nodeEnv === "production",
     },
     ipAddress: {

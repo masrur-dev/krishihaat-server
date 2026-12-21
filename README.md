@@ -160,7 +160,7 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 
 ## Production Deployment
 
-1. Provide production environment variables: `NODE_ENV=production`, `PORT`, `CLIENT_URL`, `MONGODB_URI`, `BETTER_AUTH_SECRET` (32+ characters), and `BETTER_AUTH_URL` using your public HTTPS API origin.
+1. Provide production environment variables: `NODE_ENV=production`, `CLIENT_URL`, `MONGODB_URI`, `BETTER_AUTH_SECRET` (32+ characters), and `BETTER_AUTH_URL` set to the frontend origin when a same-origin proxy is used. Render supplies `PORT`.
 2. Install, typecheck, test and build:
 
    ```bash
@@ -171,15 +171,15 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
    ```
 
 3. Start with `npm run start` and route traffic through an HTTPS reverse proxy. Use `GET /api/health` for health checks.
-4. Ensure the frontend origin exactly matches `CLIENT_URL`. For cross-site production cookies, either proxy `/api/auth` through the frontend domain or use HTTPS cookies with an appropriate `SameSite=None; Secure` strategy.
+4. The frontend proxies `/api/*` to this service. Set `CLIENT_URL` and `BETTER_AUTH_URL` to the exact frontend origin; production cookies use `SameSite=Lax; Secure` and OAuth state validation stays enabled.
 5. Restrict MongoDB Atlas network access and use a dedicated database user; never commit `.env` files or secrets.
 
 ### Render
 
 - `render.yaml` defines a Node web service, `npm ci && npm run build`, `npm run start` and health check `/api/health`; automatic deploys are disabled. The server binds `0.0.0.0` and uses Render's injected `PORT`.
-- Set `NODE_ENV=production`, `MONGODB_URI`, `BETTER_AUTH_SECRET` (fresh random value, at least 32 characters), `BETTER_AUTH_URL` (Render HTTPS API origin), and `CLIENT_URL` (exact frontend HTTPS origin). `TRUSTED_ORIGINS` and `TRUSTED_PROXY_IPS` may be empty; add only exact extra browser origins and known proxy addresses.
+- Set `NODE_ENV=production`, `MONGODB_URI`, `BETTER_AUTH_SECRET` (fresh random value, at least 32 characters), and set both `BETTER_AUTH_URL` and `CLIENT_URL` to the exact Vercel HTTPS origin. `TRUSTED_ORIGINS` and `TRUSTED_PROXY_IPS` may be empty; add only exact extra browser origins and known proxy addresses.
 - Optional integrations: `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`; `SSLCOMMERZ_STORE_ID` + `SSLCOMMERZ_STORE_PASSWORD` and `SSLCOMMERZ_SANDBOX`; `CLOUDINARY_CLOUD_NAME` + `CLOUDINARY_UPLOAD_PRESET`. Set the payment sandbox flag to `false` only when live SSLCommerz credentials are configured.
-- Add `${BETTER_AUTH_URL}/api/auth/callback/google` as an authorized Google OAuth redirect URI. SSLCommerz callback URLs are `${BETTER_AUTH_URL}/api/payments/sslcommerz/{success,fail,cancel,ipn}`. Both use the deployed public HTTPS API origin.
+- Add `${BETTER_AUTH_URL}/api/auth/callback/google` as an authorized Google OAuth redirect URI. With the Vercel same-origin rewrite, OAuth and SSLCommerz callbacks reach this service through the frontend domain.
 - Do not set `PORT` in Render. Leave `OLLAMA_MODEL` unset unless a reachable Ollama service is deliberately provided; the server still starts and AI requests report unavailable-provider errors.
 - Production examples are in `.env.production.example`. Use a dedicated MongoDB user; do not run the demo seed in production.
 
@@ -188,7 +188,7 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - A local Ollama model is not available on Render or serverless hosts. Leave `OLLAMA_MODEL` empty in production so AI endpoints return `503`; a configured but unreachable model returns a sanitized `502`.
 - In-memory auth/AI rate limits are per instance; use an upstream limiter for multi-instance deployments.
 - SSLCommerz sandbox callbacks require a public HTTPS URL; `localhost` callbacks are not reachable by the gateway.
-- Vercel-to-Render cross-site Better Auth cookies require a same-site `/api/auth` proxy or explicit cookie configuration; verify login and OAuth in the deployed browser before launch.
+- Verify Google OAuth and email/password sessions through the Vercel origin after deployment.
 - The documented seed accounts are demo-only; never seed or reuse their passwords in production.
 
 See `AGENTS.md` for architecture and security rules and the workspace `DEVELOPMENT_PLAN.md` for the roadmap.
