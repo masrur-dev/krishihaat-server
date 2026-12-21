@@ -1,4 +1,8 @@
 import type { Request, Response } from "express";
+import {
+  isProfilePhotoUploadConfigured,
+  uploadProfilePhotoToHost,
+} from "../user/profile-photo.service";
 import { isValidObjectId } from "mongoose";
 
 import type { IProduct } from "./product.interface";
@@ -25,6 +29,38 @@ interface ProductSource extends Omit<IProduct, "operator"> {
 }
 
 const OPERATOR_FIELDS = "name farmName district role";
+
+export const uploadProductImage = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  if (!isProfilePhotoUploadConfigured()) {
+    res.status(503).json({
+      success: false,
+      message: "Image hosting is not configured",
+    });
+    return;
+  }
+  if (!Buffer.isBuffer(req.body)) {
+    res.status(400).json({
+      success: false,
+      message: "Upload a JPEG, PNG or WebP image up to 3 MB",
+    });
+    return;
+  }
+  const result = await uploadProfilePhotoToHost(
+    req.body,
+    "krishihaat/crop-images"
+  );
+  if (!result.ok || !result.url) {
+    res.status(result.invalid ? 400 : 502).json({
+      success: false,
+      message: result.error ?? "Image upload failed",
+    });
+    return;
+  }
+  res.status(201).json({ success: true, data: { url: result.url } });
+};
 
 function toPublicProduct(product: ProductSource) {
   const operator = product.operator;

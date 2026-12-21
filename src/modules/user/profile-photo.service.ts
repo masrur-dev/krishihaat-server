@@ -1,7 +1,7 @@
 import config from "../../config";
 
 export const MAX_PROFILE_PHOTO_BYTES = 3 * 1024 * 1024;
-const UPLOAD_FOLDER = "krishihaat/profile-photos";
+const DEFAULT_UPLOAD_FOLDER = "krishihaat/profile-photos";
 const UPLOAD_TIMEOUT_MS = 15_000;
 
 type AllowedImageMime =
@@ -57,7 +57,8 @@ export function isProfilePhotoUploadConfigured(): boolean {
 }
 
 export async function uploadProfilePhotoToHost(
-  buffer: Buffer
+  buffer: Buffer,
+  folder = DEFAULT_UPLOAD_FOLDER
 ): Promise<ProfilePhotoUploadResult> {
   if (!isProfilePhotoUploadConfigured()) {
     return {
@@ -96,7 +97,7 @@ export async function uploadProfilePhotoToHost(
     "upload_preset",
     config.cloudinaryUploadPreset as string
   );
-  form.append("folder", UPLOAD_FOLDER);
+  form.append("folder", folder);
 
   const controller = new AbortController();
   const timer = setTimeout(

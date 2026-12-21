@@ -1,4 +1,5 @@
-import { Router } from "express";
+import express, { Router } from "express";
+import { createRateLimiter } from "../../middlewares/rate-limit";
 
 import {
   authenticate,
@@ -11,10 +12,24 @@ import {
   listMyProducts,
   listProducts,
   updateProduct,
+  uploadProductImage,
 } from "./product.controller";
 import harvestBatchRoutes from "../harvest-batch/harvest-batch.routes";
 
 const router = Router();
+const productImageRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 12,
+});
+
+router.post(
+  "/image",
+  authenticate,
+  authorize("operator"),
+  productImageRateLimiter,
+  express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "3mb" }),
+  uploadProductImage
+);
 
 router.get("/", listProducts);
 router.get(

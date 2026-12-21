@@ -17,7 +17,7 @@ const router = Router();
 
 const profilePhotoRateLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 20,
+  max: 10,
 });
 
 router.post(

@@ -53,6 +53,9 @@ const {
 } = await import(
   "../src/modules/ai/assistant.service"
 );
+const { uploadProfilePhotoToHost } = await import(
+  "../src/modules/user/profile-photo.service"
+);
 
 const PASSWORD = "Password1";
 const suffix = `${Date.now()}.${Math.random()
@@ -302,6 +305,37 @@ async function main(): Promise<void> {
       /JPEG, PNG or WebP/
     );
     pass("profile photo upload validates image bytes and content type");
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      secure_url: "https://res.cloudinary.com/test-cloud/image/upload/avatar.webp",
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+    try {
+      const samples = [
+        Buffer.from([0xff, 0xd8, 0xff, 0x00]),
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.from("RIFF0000WEBP"),
+      ];
+      for (const sample of samples) {
+        assert.equal((await uploadProfilePhotoToHost(sample)).ok, true);
+      }
+      assert.equal((await uploadProfilePhotoToHost(Buffer.alloc(3 * 1024 * 1024 + 1))).invalid, true);
+      globalThis.fetch = async () => new Response(JSON.stringify({
+        secure_url: "http://example.com/avatar.jpg",
+      }), { status: 200 });
+      assert.equal((await uploadProfilePhotoToHost(samples[0])).ok, false);
+      pass("Cloudinary upload validates JPEG, PNG, WebP, 3 MB limit and secure host URLs");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    const anonymousCropUpload = await request("/api/products/image", {
+      method: "POST",
+      rawBody: Buffer.from("not-an-image"),
+      contentType: "image/jpeg",
+    });
+    assert.equal(anonymousCropUpload.status, 401);
+    pass("crop image uploads require an authenticated operator");
 
     const explicitAssistantEmail = `profile.test.bot.${suffix}@example.com`;
     await registerUser(explicitAssistantEmail, {
