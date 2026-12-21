@@ -40,7 +40,7 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
    TRUSTED_ORIGINS=
    ```
 
-   `TRUSTED_ORIGINS` is an optional comma-separated list of additional browser origins trusted by Better Auth and CORS; `CLIENT_URL` and `BETTER_AUTH_URL` origins are always included after trailing-slash normalization.
+   `TRUSTED_ORIGINS` is an optional comma-separated list of additional browser origins trusted by Better Auth and CORS; `CLIENT_URL` and `BETTER_AUTH_URL` origins are always included after trailing-slash normalization. `TRUSTED_PROXY_IPS` is an optional comma-separated list of exact reverse-proxy IPs/CIDRs. Configure only proxies that replace/append forwarded addresses and prevent clients from reaching the app directly; the default trusts no proxy.
 
 3. Optional integration variables:
 
@@ -66,7 +66,7 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 
    Cloudinary cloud name and unsigned upload preset must be set as a pair; profile photo uploads return `503` until both are set. Configure the preset as unsigned for folder `krishihaat/profile-photos`. Registration can upload an optional photo first via `POST /api/users/avatar` and pass the returned HTTPS URL as `image`; profile updates accept approved `/avatars/*.svg` presets or HTTPS URLs.
 
-   In production, `CLIENT_URL` is required, non-localhost URLs (`CLIENT_URL`, `BETTER_AUTH_URL`, `TRUSTED_ORIGINS`) must use HTTPS, JWT issuer is `BETTER_AUTH_URL` and JWT audience is `CLIENT_URL`. Use HTTPS callback URLs above when registering Google OAuth and SSLCommerz.
+   In production, `CLIENT_URL` is required, non-localhost URLs (`CLIENT_URL`, `BETTER_AUTH_URL`, `TRUSTED_ORIGINS`) must use HTTPS, JWT issuer is `BETTER_AUTH_URL` and JWT audience is `CLIENT_URL`. Run `npm run db:indexes` with deployment credentials that can create indexes before starting the service. Use HTTPS callback URLs above when registering Google OAuth and SSLCommerz.
 
 4. Start the development server:
 
@@ -89,6 +89,7 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `npm run test:phase7` - run harvest batch, SSLCommerz payment and Gemini guard tests.
 - `npm run test:main` - run Main Part stats, payments/refunds, batch and pagination tests.
 - `npm run seed` - idempotently seed demo users (`seed.admin@krishihaat.test` / `Admin12345`, `seed.operator@krishihaat.test` / `Operator123`, `seed.operator2@krishihaat.test` / `Operator123`, `seed.operator3@krishihaat.test` / `Operator123`, `seed.operator4@krishihaat.test` / `Operator123`, `seed.buyer@krishihaat.test` / `Buyer12345`), 24 crops, batches, orders and payments without deleting records.
+- `npm run db:indexes` - create/verify the unique `users.email` index plus indexes declared by the `crops`, `batches`, `orders` and `payments` schemas; it never drops indexes or records. Resolve duplicate data before retrying a unique index build.
 - `npm run migrate:collections` - copy/rename legacy `products` and `harvest_batches` documents into `crops` and `batches`; source collections stay intact unless `--cleanup-legacy` is passed after verified copy.
 - `npm run test:users` - run the legacy user verification script.
 

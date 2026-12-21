@@ -28,6 +28,12 @@ export const auth = betterAuth({
 
   trustedOrigins: config.trustedOrigins,
 
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: ["x-krishihaat-client-ip"],
+    },
+  },
+
   account: {
     accountLinking: {
       enabled: true,

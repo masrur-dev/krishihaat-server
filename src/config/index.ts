@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { isIP } from "node:net";
 
 function parsePositiveInteger(
   name: string,
@@ -120,6 +121,30 @@ function parseTrustedOrigins(
     );
 }
 
+function parseTrustedProxyIps(
+  rawValue: string | undefined
+): string[] {
+  if (!rawValue) return [];
+
+  return [...new Set(rawValue.split(",").map((value) => value.trim()).filter(Boolean))].map((entry) => {
+    const separator = entry.lastIndexOf("/");
+    const address = separator < 0 ? entry : entry.slice(0, separator);
+    const prefix = separator < 0 ? undefined : Number(entry.slice(separator + 1));
+    const addressType = isIP(address);
+    const maxPrefix = addressType === 4 ? 32 : 128;
+
+    if (
+      addressType === 0 ||
+      (prefix !== undefined &&
+        (!Number.isInteger(prefix) || prefix < 0 || prefix > maxPrefix))
+    ) {
+      throw new Error("Invalid TRUSTED_PROXY_IPS configuration");
+    }
+
+    return entry;
+  });
+}
+
 const nodeEnv = process.env.NODE_ENV ?? "development";
 const port = Number(process.env.PORT ?? 5000);
 const mongodbUri = process.env.MONGODB_URI;
@@ -160,6 +185,9 @@ const clientUrl = normalizeHttpUrl(
 
 const extraTrustedOrigins = parseTrustedOrigins(
   process.env.TRUSTED_ORIGINS
+);
+const trustedProxyIps = parseTrustedProxyIps(
+  process.env.TRUSTED_PROXY_IPS
 );
 
 if (nodeEnv === "production") {
@@ -266,6 +294,7 @@ const config = {
   betterAuthUrl,
   betterAuthOrigin,
   trustedOrigins,
+  trustedProxyIps,
   jwtIssuer: betterAuthUrl,
   jwtAudience: clientUrl,
   googleClientId,

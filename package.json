@@ -11,6 +11,7 @@
     "test:phase7": "tsx scripts/test-phase7.ts",
     "test:main": "tsx scripts/test-main.ts",
     "seed": "tsx scripts/seed.ts",
+    "db:indexes": "tsx scripts/create-indexes.ts",
     "migrate:collections": "tsx scripts/migrate-collections.ts",
     "test:users": "tsx scripts/test-users.ts",
     "dev": "tsx watch src/server.ts",

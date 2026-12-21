@@ -14,6 +14,7 @@ const baseEnv = {
   BETTER_AUTH_URL: "https://api.krishihaat.test/",
   CLIENT_URL: "https://app.krishihaat.test/",
   TRUSTED_ORIGINS: "https://admin.krishihaat.test/",
+  TRUSTED_PROXY_IPS: "10.0.0.0/8,192.0.2.10",
   GOOGLE_CLIENT_ID: "fake-google-client-id",
   GOOGLE_CLIENT_SECRET: "fake-google-client-secret",
   SSLCOMMERZ_STORE_ID: "fake-store-id",
@@ -92,6 +93,10 @@ assert.deepEqual(productionConfig.trustedOrigins, [
   "https://app.krishihaat.test",
   "https://api.krishihaat.test",
   "https://admin.krishihaat.test",
+]);
+assert.deepEqual(productionConfig.trustedProxyIps, [
+  "10.0.0.0/8",
+  "192.0.2.10",
 ]);
 assert.equal(
   productionConfig.jwtIssuer,
@@ -189,6 +194,11 @@ const cases: Array<[string, Record<string, string>, RegExp]> = [
     /Invalid TRUSTED_ORIGINS configuration/,
   ],
   [
+    "invalid trusted proxy addresses are rejected",
+    { TRUSTED_PROXY_IPS: "proxy.example.test" },
+    /Invalid TRUSTED_PROXY_IPS configuration/,
+  ],
+  [
     "Google credentials must be paired",
     { GOOGLE_CLIENT_SECRET: "" },
     /GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET/,
@@ -239,6 +249,7 @@ process.env.BETTER_AUTH_SECRET = baseEnv.BETTER_AUTH_SECRET;
 process.env.BETTER_AUTH_URL = baseEnv.BETTER_AUTH_URL;
 process.env.CLIENT_URL = baseEnv.CLIENT_URL;
 process.env.TRUSTED_ORIGINS = baseEnv.TRUSTED_ORIGINS;
+process.env.TRUSTED_PROXY_IPS = baseEnv.TRUSTED_PROXY_IPS;
 process.env.GOOGLE_CLIENT_ID = baseEnv.GOOGLE_CLIENT_ID;
 process.env.GOOGLE_CLIENT_SECRET = baseEnv.GOOGLE_CLIENT_SECRET;
 process.env.SSLCOMMERZ_STORE_ID = baseEnv.SSLCOMMERZ_STORE_ID;

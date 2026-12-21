@@ -82,6 +82,18 @@ try {
   assert.equal(health.headers.get("x-powered-by"), null);
   pass("security headers are set and x-powered-by is disabled");
 
+  const oversizedJson = await fetch(`${baseUrl}/api/orders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ note: "x".repeat(1024 * 1024) }),
+  });
+  assert.equal(oversizedJson.status, 413);
+  assert.equal(
+    (await oversizedJson.json() as { message: string }).message,
+    "Request body is too large"
+  );
+  pass("oversized JSON requests return a route-neutral 413 message");
+
   let retryAfter: string | null = null;
 
   for (let attempt = 1; attempt <= 4; attempt += 1) {

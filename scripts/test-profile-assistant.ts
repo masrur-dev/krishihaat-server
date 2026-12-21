@@ -307,6 +307,18 @@ async function main(): Promise<void> {
     );
     pass("profile photo upload validates image bytes and content type");
 
+    const oversizedPhoto = await request("/api/users/avatar", {
+      method: "POST",
+      rawBody: Buffer.alloc(3 * 1024 * 1024 + 1),
+      contentType: "image/png",
+    });
+    assert.equal(oversizedPhoto.status, 413);
+    assert.equal(
+      oversizedPhoto.body.message,
+      "Uploaded image must be 3 MB or smaller"
+    );
+    pass("oversized profile images return a clear 413 response");
+
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async () => new Response(JSON.stringify({
       secure_url: "https://res.cloudinary.com/test-cloud/image/upload/avatar.webp",

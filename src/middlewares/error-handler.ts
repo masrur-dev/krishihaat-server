@@ -12,7 +12,7 @@ export const notFoundHandler = (
 
 export const errorHandler = (
   error: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void => {
@@ -26,9 +26,14 @@ export const errorHandler = (
     typedError?.type === "entity.too.large" ||
     typedError?.status === 413
   ) {
+    const isImageUpload =
+      req.path === "/api/users/avatar" ||
+      req.path === "/api/products/image";
     res.status(413).json({
       success: false,
-      message: "Profile photo must be 3 MB or smaller",
+      message: isImageUpload
+        ? "Uploaded image must be 3 MB or smaller"
+        : "Request body is too large",
     });
     return;
   }

@@ -15,6 +15,7 @@ import router from "./routes";
 const app = express();
 
 app.disable("x-powered-by");
+app.set("trust proxy", config.trustedProxyIps);
 app.use(securityHeaders);
 
 // CORS middleware
@@ -35,6 +36,11 @@ app.use("/api/auth/sign-in", authRateLimiter);
 app.use("/api/auth/sign-up", authRateLimiter);
 
 // Authentication routes
+app.use("/api/auth", (req, _res, next) => {
+  req.headers["x-krishihaat-client-ip"] =
+    req.ip ?? req.socket.remoteAddress ?? "unknown";
+  next();
+});
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
 // Body parsers
