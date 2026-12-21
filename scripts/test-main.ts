@@ -401,6 +401,25 @@ async function main(): Promise<void> {
     );
     pass("public crop URL filters and 9-per-page pagination");
 
+    const sortedCrops = await request(
+      "/api/products?sort=price_asc&limit=50"
+    );
+    assert.equal(sortedCrops.status, 200);
+    const sortedPrices = (
+      sortedCrops.body.data as {
+        products: Array<{ pricePerUnit: number }>;
+      }
+    ).products.map((crop) => crop.pricePerUnit);
+    assert.ok(
+      sortedPrices.every(
+        (price, index) =>
+          index === 0 || price >= sortedPrices[index - 1]
+      )
+    );
+    const invalidSort = await request("/api/products?sort=unknown");
+    assert.equal(invalidSort.status, 400);
+    pass("public crop sorting validates options and orders by price");
+
     const deleteBatch = await request(
       `/api/products/${cropId}/batches/${batchId}`,
       { method: "DELETE", token: operator.token }

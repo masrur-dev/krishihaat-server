@@ -142,6 +142,7 @@ export const listProducts = async (
     category,
     available,
     search,
+    sort,
     excludeAutomatedTests,
     page,
     limit,
@@ -185,10 +186,22 @@ export const listProducts = async (
     filter.$and = andConditions;
   }
 
+  const sortOptions: Record<
+    typeof sort,
+    Record<string, 1 | -1>
+  > = {
+    newest: { createdAt: -1 },
+    oldest: { createdAt: 1 },
+    price_asc: { pricePerUnit: 1, createdAt: -1 },
+    price_desc: { pricePerUnit: -1, createdAt: -1 },
+    name_asc: { name: 1, createdAt: -1 },
+    name_desc: { name: -1, createdAt: -1 },
+  };
+
   const [products, total] = await Promise.all([
     Product.find(filter)
       .populate("operator", OPERATOR_FIELDS)
-      .sort({ createdAt: -1 })
+      .sort(sortOptions[sort])
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
