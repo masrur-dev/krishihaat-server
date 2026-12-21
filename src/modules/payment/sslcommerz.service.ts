@@ -1,7 +1,15 @@
 import config from "../../config";
+import { Agent } from "undici";
 
 const SANDBOX_BASE_URL = "https://sandbox.sslcommerz.com";
 const LIVE_BASE_URL = "https://securepay.sslcommerz.com";
+// The sandbox currently publishes IPv4 only; bound connection and response waits.
+const sslcommerzDispatcher = new Agent({
+  connect: { family: 4, timeout: 20_000 },
+  headersTimeout: 15_000,
+  bodyTimeout: 15_000,
+});
+const SSL_COMMERZ_REQUEST_TIMEOUT_MS = 45_000;
 
 function gatewayBaseUrl(): string {
   return config.sslcommerzSandbox
@@ -79,7 +87,9 @@ export async function createSslcommerzSession(
           "Content-Type": "application/x-www-form-urlencoded",
         },
         body: body.toString(),
-      }
+        dispatcher: sslcommerzDispatcher,
+        signal: AbortSignal.timeout(SSL_COMMERZ_REQUEST_TIMEOUT_MS),
+      } as RequestInit & { dispatcher: Agent }
     );
 
     const data = (await response
@@ -181,7 +191,11 @@ export async function validateSslcommerzPayment(
 
   try {
     const response = await fetch(
-      `${gatewayBaseUrl()}/validator/api/validationserverAPI.php?${params.toString()}`
+      `${gatewayBaseUrl()}/validator/api/validationserverAPI.php?${params.toString()}`,
+      {
+        dispatcher: sslcommerzDispatcher,
+        signal: AbortSignal.timeout(SSL_COMMERZ_REQUEST_TIMEOUT_MS),
+      } as RequestInit & { dispatcher: Agent }
     );
 
     const data = (await response
