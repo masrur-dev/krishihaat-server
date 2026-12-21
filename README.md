@@ -2,6 +2,19 @@
 
 Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Auth authentication, JWT verification and role-based protected APIs.
 
+## Live Project
+
+- Frontend: https://krishihaat-client-swart.vercel.app
+- Backend API: https://krishihaat-server-c3y8.onrender.com
+- Health check: https://krishihaat-server-c3y8.onrender.com/api/health
+
+## Technology Stack
+
+- Node.js, Express 5 and TypeScript.
+- MongoDB with Mongoose and the Better Auth MongoDB adapter.
+- Better Auth email/password and Google OAuth, plus JWT/JWKS role authorization.
+- Zod validation, Cloudinary profile-photo uploads and SSLCommerz hosted checkout.
+
 ## Features
 
 - MongoDB Atlas connection with Mongoose models.
@@ -31,47 +44,20 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 1. Install dependencies:
 
    ```bash
-   npm install
+   npm ci
    ```
 
-2. Create `.env` from `.env.example` and set the required variables:
+2. Create `.env` from `.env.example`. Required environment variable names:
 
-   ```env
-   NODE_ENV=development
-   PORT=5001
-   CLIENT_URL=http://localhost:3000
-   MONGODB_URI=mongodb+srv://...
-   BETTER_AUTH_SECRET=...
-   BETTER_AUTH_URL=http://localhost:5001
-   TRUSTED_ORIGINS=
-   ```
+   `NODE_ENV`, `PORT`, `CLIENT_URL`, `MONGODB_URI`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `TRUSTED_ORIGINS`.
 
    `TRUSTED_ORIGINS` is an optional comma-separated list of additional browser origins trusted by Better Auth and CORS; `CLIENT_URL` and `BETTER_AUTH_URL` origins are always included after trailing-slash normalization. `TRUSTED_PROXY_IPS` is an optional comma-separated list of exact reverse-proxy IPs/CIDRs. Configure only proxies that replace/append forwarded addresses and prevent clients from reaching the app directly; the default trusts no proxy.
 
 3. Optional integration variables:
 
-   ```env
-   GOOGLE_CLIENT_ID=
-   GOOGLE_CLIENT_SECRET=
-   SSLCOMMERZ_STORE_ID=
-   SSLCOMMERZ_STORE_PASSWORD=
-   SSLCOMMERZ_SANDBOX=true
-   GEMINI_API_KEY=
-   GEMINI_MODEL=gemini-2.0-flash
-   CLOUDINARY_CLOUD_NAME=
-   CLOUDINARY_UPLOAD_PRESET=
-   AUTH_RATE_LIMIT_MAX=30
-   AUTH_RATE_LIMIT_WINDOW_MS=900000
-   AI_PROVIDER=ollama
-   OLLAMA_BASE_URL=http://127.0.0.1:11434
-   OLLAMA_MODEL=qwen2.5:7b
-   OLLAMA_TIMEOUT_MS=60000
-   OLLAMA_MAX_TOKENS=256
-   OLLAMA_KEEP_ALIVE=30m
-   OLLAMA_NUM_CTX=2048
-   ```
+   Google: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Payments: `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_SANDBOX`. Photos: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_UPLOAD_PRESET`. AI/rate limits: `GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_PROVIDER`, `HUGGINGFACE_API_KEY`, `HUGGINGFACE_ELIGIBILITY_CONFIRMED`, `HUGGINGFACE_MODEL`, `HUGGINGFACE_BASE_URL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OLLAMA_TIMEOUT_MS`, `OLLAMA_MAX_TOKENS`, `OLLAMA_KEEP_ALIVE`, `OLLAMA_NUM_CTX`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`.
 
-   Google credentials must be set as a pair; register `${BETTER_AUTH_URL}/api/auth/callback/google` as the authorized redirect URI in Google Cloud Console.
+   Google credentials must be set as a pair. For production, set `BETTER_AUTH_URL` to the frontend origin and register `https://krishihaat-client-swart.vercel.app/api/auth/callback/google` as the authorized redirect URI in Google Cloud Console.
 
    AI provider selection is server-side. `ollama` uses a local model; `gemini` and `huggingface` remain optional and disabled unless explicitly configured. When the selected provider is unavailable, AI endpoints return a clear `503`/`502` and never fabricate text.
 
@@ -103,7 +89,7 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `npm run test:security` - run security header and auth rate limit tests.
 - `npm run test:phase7` - run harvest batch, SSLCommerz payment and Gemini guard tests.
 - `npm run test:main` - run Main Part stats, payments/refunds, batch and pagination tests.
-- `npm run seed` - idempotently seed demo users (`seed.admin@krishihaat.test` / `Admin12345`, `seed.operator@krishihaat.test` / `Operator123`, `seed.operator2@krishihaat.test` / `Operator123`, `seed.operator3@krishihaat.test` / `Operator123`, `seed.operator4@krishihaat.test` / `Operator123`, `seed.buyer@krishihaat.test` / `Buyer12345`), 24 crops, batches, orders and payments without deleting records.
+- `npm run seed` - idempotently seed demo fixtures, 24 crops, batches, orders and payments without deleting records. Demo fixtures are for development only; do not seed production.
 - `npm run db:indexes` - create/verify the unique `users.email` index plus indexes declared by the `crops`, `batches`, `orders` and `payments` schemas; it never drops indexes or records. Resolve duplicate data before retrying a unique index build.
 - `npm run migrate:collections` - copy/rename legacy `products` and `harvest_batches` documents into `crops` and `batches`; source collections stay intact unless `--cleanup-legacy` is passed after verified copy.
 - `npm run test:users` - run the legacy user verification script.
