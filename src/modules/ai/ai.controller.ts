@@ -17,9 +17,10 @@ import {
   buildHarvestContext,
 } from "./assistant.service";
 import {
-  generateGeminiText,
-  isGeminiConfigured,
-} from "./gemini.service";
+  generateAiText,
+  getAiUnavailableMessage,
+  isAiProviderConfigured,
+} from "./ai-provider.service";
 
 const advisorySchema = z
   .object({
@@ -118,10 +119,10 @@ export const getHarvestAdvisory = async (
     return;
   }
 
-  if (!isGeminiConfigured()) {
+  if (!isAiProviderConfigured()) {
     res.status(503).json({
       success: false,
-      message: "Gemini AI is not configured",
+      message: getAiUnavailableMessage(),
     });
     return;
   }
@@ -159,7 +160,7 @@ export const getHarvestAdvisory = async (
     }`;
   }
 
-  const result = await generateGeminiText(
+  const result = await generateAiText(
     `Question: ${parsed.data.question}${context}`,
     "You are an agricultural advisor for KrishiHaat, a Bangladesh farm marketplace. Give practical, concise advice (maximum 180 words) about harvesting, storage, pricing, pest control or selling. Reply in the language of the question."
   );
@@ -193,10 +194,10 @@ export const generateProductDescription = async (
     return;
   }
 
-  if (!isGeminiConfigured()) {
+  if (!isAiProviderConfigured()) {
     res.status(503).json({
       success: false,
-      message: "Gemini AI is not configured",
+      message: getAiUnavailableMessage(),
     });
     return;
   }
@@ -204,7 +205,7 @@ export const generateProductDescription = async (
   const { name, category, unit, district, pricePerUnit, notes } =
     parsed.data;
 
-  const result = await generateGeminiText(
+  const result = await generateAiText(
     `Write a product listing description for: name=${name}, category=${category}, unit=${unit}, district=${district}, pricePerUnit=${pricePerUnit} BDT${
       notes ? `, sellerNotes=${notes}` : ""
     }`,
@@ -241,10 +242,10 @@ export const getAssistantReply = async (
     return;
   }
 
-  if (!isGeminiConfigured()) {
+  if (!isAiProviderConfigured()) {
     res.status(503).json({
       success: false,
-      message: "Gemini AI is not configured",
+      message: getAiUnavailableMessage(),
     });
     return;
   }
@@ -262,7 +263,7 @@ export const getAssistantReply = async (
       : "(new conversation)";
   const prompt = `Live KrishiHaat harvest data:\n${harvestContext}\n\nRecent conversation:\n${historyText}\n\nUser: ${message}`;
 
-  const result = await generateGeminiText(
+  const result = await generateAiText(
     prompt,
     buildAssistantSystemInstruction(
       identity as TAssistantPreference
