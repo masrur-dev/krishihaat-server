@@ -1,0 +1,62 @@
+services:
+  - type: web
+    name: krishihaat-api
+    runtime: node
+    plan: free
+    autoDeploy: false
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CLIENT_URL
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: BETTER_AUTH_URL
+        sync: false
+      - key: TRUSTED_ORIGINS
+        sync: false
+      - key: TRUSTED_PROXY_IPS
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: SSLCOMMERZ_STORE_ID
+        sync: false
+      - key: SSLCOMMERZ_STORE_PASSWORD
+        sync: false
+      - key: SSLCOMMERZ_SANDBOX
+        value: "true"
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_UPLOAD_PRESET
+        sync: false
+      - key: AUTH_RATE_LIMIT_MAX
+        value: "30"
+      - key: AUTH_RATE_LIMIT_WINDOW_MS
+        value: "900000"
+      - key: AI_PROVIDER
+        value: ollama
+      - key: OLLAMA_BASE_URL
+        value: http://127.0.0.1:11434
+      - key: OLLAMA_MODEL
+        sync: false
+      - key: OLLAMA_TIMEOUT_MS
+        value: "30000"
+      - key: OLLAMA_MAX_TOKENS
+        value: "256"
+      - key: OLLAMA_KEEP_ALIVE
+        value: 30m
+      - key: OLLAMA_NUM_CTX
+        value: "2048"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: HUGGINGFACE_ELIGIBILITY_CONFIRMED
+        value: "false"
+      - key: HUGGINGFACE_API_KEY
+        sync: false

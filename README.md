@@ -17,8 +17,14 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - Five business collections (`users`, `crops`, `batches`, `orders`, `payments`), validated SSLCommerz payment records with `refund_pending`/`refunded` workflow and admin payment listing/refund endpoints.
 - Batch expiry propagation to crop stock/availability and MongoDB aggregation statistics for public and admin dashboards.
 - Optional profile photo hosting via paired Cloudinary unsigned-upload settings, validated JPEG/PNG/WebP uploads (max 3 MB) and stored assistant identity preferences.
-- Personalized floating AI assistant endpoint using the selected identity and live available crop data for authenticated users.
+- Personalized floating AI assistant endpoint using the selected identity and live available crop data for authenticated users, with SSE streaming, request cancellation, 256-token output cap and local Ollama support.
 - Seed and legacy collection migration scripts (`npm run seed`, `npm run migrate:collections`). The idempotent seed catalogue includes 24 Bangladesh-focused products across the existing categories, four verified demo farm operators and original crop illustrations.
+
+## Roles
+
+- **Buyer (`user`)**: browse the public catalogue, place pre-orders, view own orders and use the floating assistant.
+- **Operator**: manage own crops, harvest batches, incoming orders and optional AI advisory/description tools; verification is granted by an admin.
+- **Admin**: oversee users, verify operators, list all orders/payments and complete refunds. Admin accounts must be provisioned operationally, never through public registration.
 
 ## Getting Started
 
@@ -56,9 +62,18 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
    CLOUDINARY_UPLOAD_PRESET=
    AUTH_RATE_LIMIT_MAX=30
    AUTH_RATE_LIMIT_WINDOW_MS=900000
+   AI_PROVIDER=ollama
+   OLLAMA_BASE_URL=http://127.0.0.1:11434
+   OLLAMA_MODEL=qwen2.5:7b
+   OLLAMA_TIMEOUT_MS=60000
+   OLLAMA_MAX_TOKENS=256
+   OLLAMA_KEEP_ALIVE=30m
+   OLLAMA_NUM_CTX=2048
    ```
 
    Google credentials must be set as a pair; register `${BETTER_AUTH_URL}/api/auth/callback/google` as the authorized redirect URI in Google Cloud Console.
+
+   AI provider selection is server-side. `ollama` uses a local model; `gemini` and `huggingface` remain optional and disabled unless explicitly configured. When the selected provider is unavailable, AI endpoints return a clear `503`/`502` and never fabricate text.
 
    `AUTH_RATE_LIMIT_MAX` and `AUTH_RATE_LIMIT_WINDOW_MS` configure the in-memory sign-in/sign-up rate limit (default 30 requests per 15 minutes per IP and route).
 
@@ -123,9 +138,10 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - `GET /api/stats/public` - public aggregation stats (crops, available crops, verified farmers, districts, categories).
 - `GET /api/stats/admin` - admin-only MongoDB aggregation stats (users by role, crops by category/district, orders by status, monthly revenue, top crops, batches by status, payments by status).
 - `POST /api/payments/sslcommerz/{success,fail,cancel,ipn}` - SSLCommerz callbacks validated server-side.
-- `POST /api/ai/assistant` - authenticated, rate-limited floating assistant reply (`message`, `identity`, optional `history`) using live available crop data and the selected identity; returns `503` when `GEMINI_API_KEY` is absent.
-- `POST /api/ai/advisory` - operator-only Gemini harvest advisory.
-- `POST /api/ai/product-description` - operator-only Gemini product description generator.
+- `POST /api/ai/assistant` - authenticated, rate-limited floating assistant reply (`message`, `identity`, optional `history`) using live available crop data and the selected identity; returns `503` when the selected AI provider is unavailable.
+- `POST /api/ai/assistant/stream` - same assistant request with Server-Sent Events (`delta`, `done`, `error`), cancellation and the configured 256-token cap.
+- `POST /api/ai/advisory` - operator-only AI harvest advisory.
+- `POST /api/ai/product-description` - operator-only AI product description generator.
 - `GET /api/dashboard/buyer` - buyer-only route (`user` role).
 - `GET /api/dashboard/operator` - operator-only route (`operator` role).
 - `GET /api/dashboard/admin` - admin-only route (`admin` role).
@@ -137,7 +153,7 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 - JSON and URL-encoded request bodies are limited to `1mb`.
 - SSLCommerz callbacks validate the transaction with the gateway validation API and check the tran id and amount before marking the order and payment record paid idempotently; credentials never reach the client.
 - Cancelled paid online orders enter `refund_pending`; only admins can complete the refund endpoint, and only from `refund_pending`.
-- AI advisory/description routes are operator-only, the floating assistant route requires any authenticated user, and all AI routes are rate limited (30 requests per 15 minutes per IP and route). Gemini keys stay server-side.
+- AI advisory/description routes are operator-only, the floating assistant route requires any authenticated user, and all AI routes are rate limited (30 requests per 15 minutes per IP and route). AI provider credentials stay server-side.
 - Profile photo uploads validate magic bytes against JPEG/PNG/WebP, enforce the 3 MB limit, verify the returned HTTPS Cloudinary URL and treat upload inputs as untrusted. The assistant receives only live harvest data, never profile photos; no gender or personal traits are inferred from photos or names.
 - Public registration accepts optional `image` and `assistantPreference` without ever granting `admin` or verified status; server hooks force `role` to buyer/operator and `isVerified` to `false`.
 - Production requires `CLIENT_URL`; `BETTER_AUTH_URL` and `CLIENT_URL` must be valid HTTP(S) URLs. Unexpected errors return generic 500 responses without stack traces.
@@ -157,5 +173,20 @@ Express.js 5, TypeScript and MongoDB backend for KrishiHaat, providing Better Au
 3. Start with `npm run start` and route traffic through an HTTPS reverse proxy. Use `GET /api/health` for health checks.
 4. Ensure the frontend origin exactly matches `CLIENT_URL`. For cross-site production cookies, either proxy `/api/auth` through the frontend domain or use HTTPS cookies with an appropriate `SameSite=None; Secure` strategy.
 5. Restrict MongoDB Atlas network access and use a dedicated database user; never commit `.env` files or secrets.
+
+### Render
+
+- `render.yaml` defines a Node web service with `npm ci && npm run build`, `npm run start` and health check `/api/health`; automatic deploys are disabled.
+- Add the required secret environment variables in the Render dashboard: `MONGODB_URI`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CLIENT_URL`, `TRUSTED_ORIGINS`, `TRUSTED_PROXY_IPS`, and any optional Google/SSLCommerz/Cloudinary values.
+- Set `BETTER_AUTH_URL` to the Render HTTPS API origin and `CLIENT_URL` to the exact Vercel HTTPS origin. Update the Google authorized redirect URI and SSLCommerz callback base to `${BETTER_AUTH_URL}`.
+- Production examples are in `.env.production.example`. Use a dedicated MongoDB user; do not run the demo seed in production.
+
+### Known Limitations
+
+- A local Ollama model is not available on Render or serverless hosts. Leave `OLLAMA_MODEL` empty in production so AI endpoints return `503`; a configured but unreachable model returns a sanitized `502`.
+- In-memory auth/AI rate limits are per instance; use an upstream limiter for multi-instance deployments.
+- SSLCommerz sandbox callbacks require a public HTTPS URL; `localhost` callbacks are not reachable by the gateway.
+- Vercel-to-Render cross-site Better Auth cookies require a same-site `/api/auth` proxy or explicit cookie configuration; verify login and OAuth in the deployed browser before launch.
+- The documented seed accounts are demo-only; never seed or reuse their passwords in production.
 
 See `AGENTS.md` for architecture and security rules and the workspace `DEVELOPMENT_PLAN.md` for the roadmap.
