@@ -39,6 +39,7 @@ process.env.SSLCOMMERZ_STORE_ID = "";
 process.env.SSLCOMMERZ_STORE_PASSWORD = "";
 process.env.SSLCOMMERZ_SANDBOX = "true";
 process.env.GEMINI_API_KEY = "";
+process.env.AI_PROVIDER = "gemini";
 process.env.CLOUDINARY_CLOUD_NAME = "test-cloud";
 process.env.CLOUDINARY_UPLOAD_PRESET = "test-preset";
 
