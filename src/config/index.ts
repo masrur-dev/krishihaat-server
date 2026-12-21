@@ -146,7 +146,7 @@ function parseTrustedProxyIps(
 }
 
 const nodeEnv = process.env.NODE_ENV ?? "development";
-const port = Number(process.env.PORT ?? 5000);
+const port = Number(process.env.PORT ?? 5001);
 const mongodbUri = process.env.MONGODB_URI;
 const betterAuthSecret = process.env.BETTER_AUTH_SECRET;
 const betterAuthUrlEnv =
